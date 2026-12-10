@@ -93,6 +93,10 @@ body {
   max-width: 100%;
 }
 
+#chat[data-layout="stack"] .chat-line.chat-has-gif .chat-message {
+  flex-basis: auto;
+}
+
 .chat-line.chat-highlighted {
   background-color: var(--t-highlight-background-color, #ffe680);
   color: var(--t-highlight-text-color, #17181b);
@@ -433,7 +437,7 @@ body {
 }
 
 @media (min-width: 241px) {
-  #chat[data-layout="stack"][data-line-order="name-first"] .chat-line:not(.chat-name-own-line):not(.chat-has-gif) .chat-message {
+  #chat[data-layout="stack"][data-line-order="name-first"] .chat-line:where(:not(.chat-name-own-line):not(.chat-has-gif)) .chat-message {
     flex-basis: 10em;
     max-width: max-content;
   }

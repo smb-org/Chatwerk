@@ -1,4 +1,5 @@
 import "./overlay.css";
+import "./box-styles.css";
 import { DEFAULTS, validateTheme } from "../shared/theme";
 import type { ChatStatus } from "../shared/protocol";
 import { IrcClient, isValidChannel } from "./irc";

@@ -1,0 +1,497 @@
+import { BOX_STYLE_IDS, BOX_STYLE_REGISTRY, boxStyleTextColor, computeBoxAccentShades, type BoxStyleCategory, type BoxStyleId } from "../shared/box-styles";
+import {
+  ensureReadableNameColor,
+  isValidColor,
+  LEGIBILITY_OUTLINE_OPACITY_THRESHOLD,
+  themeRowBackground,
+  type ThemeConfig,
+  type ThemeFieldName,
+  type ThemeValues,
+} from "../shared/theme";
+import { translate, type Language, type TranslationKey } from "../shared/i18n";
+
+export interface BoxSettingsPanelOptions {
+  document: Document;
+  language: Language;
+  getTheme: () => ThemeConfig;
+  setThemeField: <K extends ThemeFieldName>(name: K, value: ThemeValues[K]) => boolean;
+}
+
+const BOX_CATEGORIES: readonly BoxStyleCategory[] = ["clean", "scifi", "fantasy", "retro", "cute", "nature"];
+const BOX_ACCENT_PROPERTIES = [
+  ["--t-box-accent-bright", "bright"],
+  ["--t-box-accent-mid", "mid"],
+  ["--t-box-accent-dark", "dark"],
+  ["--t-box-accent-translucent", "translucent"],
+  ["--t-box-accent-ink", "ink"],
+] as const;
+
+export function createBoxSettingsPanel(options: BoxSettingsPanelOptions): HTMLElement {
+  const { document } = options;
+  const panel = document.createElement("section");
+  panel.className = "box-settings";
+  panel.setAttribute("aria-label", t(options.language, "settingsBoxes"));
+  panel.dataset.boxCategory = "all";
+
+  const controls = document.createElement("div");
+  controls.className = "box-settings-controls";
+  controls.appendChild(makeRadioGroup(document, options, "boxScope", [
+    ["message", "boxScopeMessage"], ["chat", "boxScopeChat"],
+  ]));
+  controls.appendChild(makeAccentControl(document, options));
+
+  const primaryChoices = document.createElement("div");
+  primaryChoices.className = "box-primary-choices";
+  primaryChoices.appendChild(makeRadioGroup(document, options, "boxAccentSource", [
+    ["fixed", "boxAccentFixed"], ["name", "boxAccentName"],
+  ]));
+  primaryChoices.appendChild(makeRadioGroup(document, options, "boxWidth", [
+    ["fit", "boxWidthFit"], ["full", "boxWidthFull"],
+  ]));
+  primaryChoices.appendChild(makeToggle(document, options, "boxStyleFont"));
+  controls.appendChild(primaryChoices);
+  controls.appendChild(makeKitControls(document, options));
+  panel.appendChild(controls);
+
+  const picker = document.createElement("section");
+  picker.className = "box-picker";
+  const pickerTitle = document.createElement("h2");
+  pickerTitle.className = "box-picker-title";
+  pickerTitle.textContent = t(options.language, "boxStylePickerTitle");
+  picker.appendChild(pickerTitle);
+
+  const filters = document.createElement("div");
+  filters.className = "box-category-filters";
+  filters.id = "box-category-filters";
+  filters.setAttribute("role", "group");
+  filters.setAttribute("aria-label", t(options.language, "boxCategoryFilter"));
+  const availableCategories = BOX_CATEGORIES.filter((category) =>
+    BOX_STYLE_IDS.some((id) => BOX_STYLE_REGISTRY[id].category === category));
+  const categories: Array<readonly ["all" | BoxStyleCategory, string]> = [
+    ["all", "boxCategoryAll"], ...availableCategories.map((category) => [category, categoryKey(category)] as const),
+  ];
+  for (const [category, labelKey] of categories) {
+    const filter = document.createElement("button");
+    filter.type = "button";
+    filter.className = "box-category-filter";
+    filter.dataset.boxCategory = category;
+    filter.textContent = t(options.language, labelKey);
+    filter.setAttribute("aria-pressed", String(category === "all"));
+    filter.addEventListener("click", () => {
+      panel.dataset.boxCategory = category;
+      syncBoxSettingsPanel(panel, options.language, options.getTheme());
+    });
+    filters.appendChild(filter);
+  }
+  picker.appendChild(filters);
+
+  const region = document.createElement("div");
+  region.className = "box-picker-region";
+  region.dataset.boxPickerRegion = "true";
+  const cards = document.createElement("div");
+  cards.className = "box-style-cards";
+  cards.id = "box-style-options";
+  cards.setAttribute("role", "radiogroup");
+  cards.setAttribute("aria-label", t(options.language, "boxStylePickerTitle"));
+
+  for (const id of BOX_STYLE_IDS) {
+    const style = BOX_STYLE_REGISTRY[id];
+    const label = t(options.language, style.labelKey);
+    const card = document.createElement("button");
+    card.type = "button";
+    card.className = "box-style-card";
+    card.id = `box-style-${id}`;
+    card.dataset.boxStyleCard = id;
+    card.dataset.boxStyleOption = id;
+    card.dataset.boxStyleCategory = style.category;
+    card.setAttribute("role", "radio");
+    card.setAttribute("aria-label", label);
+    card.setAttribute("aria-checked", "false");
+
+    const cardLabel = document.createElement("span");
+    cardLabel.className = "box-style-card-label";
+    cardLabel.textContent = label;
+    card.appendChild(cardLabel);
+    card.appendChild(makeStyleSample(document, id, options.language));
+    card.addEventListener("click", () => changeThemeField(options, panel, "boxStyle", id));
+    card.addEventListener("keydown", (event) => moveRadioSelection(event, card, cards, options, panel));
+    cards.appendChild(card);
+  }
+
+  region.appendChild(cards);
+  picker.appendChild(region);
+  panel.appendChild(picker);
+  syncBoxSettingsPanel(panel, options.language, options.getTheme());
+  return panel;
+}
+
+export function syncBoxSettingsPanel(panel: HTMLElement, language: Language, theme: ThemeConfig): void {
+  for (const input of panel.querySelectorAll<HTMLInputElement>('input[name="theme-boxScope"]')) {
+    input.checked = input.value === theme.boxScope;
+    input.tabIndex = input.checked ? 0 : -1;
+  }
+  const accent = panel.querySelector<HTMLInputElement>("#theme-boxAccentColor-color");
+  const hex = panel.querySelector<HTMLInputElement>("#theme-boxAccentColor-hex");
+  if (accent) accent.value = theme.boxAccentColor.slice(0, 7);
+  if (hex && panel.ownerDocument.activeElement !== hex) {
+    hex.value = theme.boxAccentColor.toUpperCase();
+    hex.removeAttribute("aria-invalid");
+  }
+  for (const input of panel.querySelectorAll<HTMLInputElement>('input[name="theme-boxAccentSource"]')) {
+    input.checked = input.value === (theme.boxScope === "chat" ? "fixed" : theme.boxAccentSource);
+    input.tabIndex = input.checked ? 0 : -1;
+  }
+  const accentSource = panel.querySelector<HTMLFieldSetElement>('[data-box-field="boxAccentSource"]');
+  if (accentSource) accentSource.disabled = theme.boxScope === "chat";
+  for (const input of panel.querySelectorAll<HTMLInputElement>('input[name="theme-boxWidth"]')) {
+    input.checked = input.value === theme.boxWidth;
+    input.tabIndex = input.checked ? 0 : -1;
+  }
+  const boxWidth = panel.querySelector<HTMLFieldSetElement>('[data-box-field="boxWidth"]');
+  if (boxWidth) boxWidth.disabled = theme.boxScope === "chat";
+  const fontToggle = panel.querySelector<HTMLInputElement>("#theme-boxStyleFont");
+  if (fontToggle) fontToggle.checked = theme.boxStyleFont;
+  const customActive = theme.boxStyle === "custom";
+  const kit = panel.querySelector<HTMLFieldSetElement>("#box-kit-controls");
+  if (kit) kit.disabled = !customActive;
+  for (const input of panel.querySelectorAll<HTMLInputElement>("[data-box-kit-control]")) {
+    input.disabled = !customActive || (theme.boxScope === "chat" && input.id === "theme-boxNamePlate");
+  }
+
+  syncRange(panel, "boxBorderWidth", theme.boxBorderWidth, language);
+  syncRange(panel, "boxRadius", theme.boxRadius, language);
+  syncRange(panel, "boxPadding", theme.boxPadding, language);
+  for (const input of panel.querySelectorAll<HTMLInputElement>('input[name="theme-boxCorners"]')) {
+    input.checked = input.value === theme.boxCorners;
+    input.tabIndex = input.checked ? 0 : -1;
+  }
+  const glow = panel.querySelector<HTMLInputElement>("#theme-boxGlow");
+  if (glow) glow.checked = theme.boxGlow;
+  const namePlate = panel.querySelector<HTMLInputElement>("#theme-boxNamePlate");
+  if (namePlate) namePlate.checked = theme.boxNamePlate;
+
+  for (const filter of panel.querySelectorAll<HTMLButtonElement>(".box-category-filter")) {
+    filter.setAttribute("aria-pressed", String(filter.dataset.boxCategory === (panel.dataset.boxCategory ?? "all")));
+  }
+  const category = panel.dataset.boxCategory ?? "all";
+  const cards = [...panel.querySelectorAll<HTMLButtonElement>("[data-box-style-option]")];
+  for (const card of cards) {
+    const styleId = card.dataset.boxStyleOption as BoxStyleId;
+    const style = BOX_STYLE_REGISTRY[styleId];
+    const checked = styleId === theme.boxStyle;
+    card.setAttribute("aria-checked", String(checked));
+    card.dataset.selected = String(checked);
+    card.hidden = category !== "all" && style.category !== category;
+    updateStyleSample(card.querySelector<HTMLElement>(".box-style-sample"), styleId, theme);
+  }
+  const visibleCards = cards.filter((card) => !card.hidden);
+  const active = visibleCards.find((card) => card.getAttribute("aria-checked") === "true") ?? visibleCards[0];
+  for (const card of cards) card.tabIndex = card === active ? 0 : -1;
+  const title = panel.querySelector<HTMLElement>(".box-picker-title");
+  if (title) title.textContent = t(language, "boxStylePickerTitle");
+}
+
+function makeAccentControl(document: Document, options: BoxSettingsPanelOptions): HTMLElement {
+  const field = document.createElement("div");
+  field.className = "box-accent-control";
+  field.dataset.themeField = "boxAccentColor";
+  const label = document.createElement("label");
+  label.htmlFor = "theme-boxAccentColor-color";
+  label.textContent = t(options.language, "fieldBoxAccentColor");
+  const line = document.createElement("div");
+  line.className = "box-accent-line";
+  const color = document.createElement("input");
+  color.type = "color";
+  color.id = "theme-boxAccentColor-color";
+  color.setAttribute("aria-label", label.textContent);
+  const hex = document.createElement("input");
+  hex.type = "text";
+  hex.id = "theme-boxAccentColor-hex";
+  hex.className = "box-accent-hex";
+  hex.maxLength = 9;
+  hex.pattern = "#[0-9A-Fa-f]{6}([0-9A-Fa-f]{2})?";
+  hex.setAttribute("aria-label", `${label.textContent} ${t(options.language, "colorHex")}`);
+  color.addEventListener("input", () => {
+    hex.value = color.value.toUpperCase();
+    hex.removeAttribute("aria-invalid");
+    changeThemeField(options, field.closest(".box-settings") as HTMLElement, "boxAccentColor", color.value);
+  });
+  hex.addEventListener("input", () => {
+    const value = hex.value.trim();
+    if (!isValidColor(value)) {
+      hex.setAttribute("aria-invalid", "true");
+      return;
+    }
+    hex.removeAttribute("aria-invalid");
+    color.value = value.slice(0, 7);
+    changeThemeField(options, field.closest(".box-settings") as HTMLElement, "boxAccentColor", value.toLowerCase());
+  });
+  line.appendChild(color);
+  line.appendChild(hex);
+  field.appendChild(label);
+  field.appendChild(line);
+  return field;
+}
+
+function makeRadioGroup<K extends "boxScope" | "boxAccentSource" | "boxWidth" | "boxCorners">(
+  document: Document,
+  options: BoxSettingsPanelOptions,
+  fieldName: K,
+  choices: ReadonlyArray<readonly [ThemeValues[K] & string, string]>,
+): HTMLElement {
+  const group = document.createElement("fieldset");
+  group.className = "box-option-group";
+  group.dataset.boxField = fieldName;
+  group.dataset.themeField = fieldName;
+  group.setAttribute("aria-label", t(options.language, fieldLabelKey(fieldName)));
+  const legend = document.createElement("legend");
+  legend.textContent = t(options.language, fieldLabelKey(fieldName));
+  const choicesRoot = document.createElement("div");
+  choicesRoot.className = "box-option-choices";
+  for (const [value, labelKey] of choices) {
+    const label = document.createElement("label");
+    label.className = "box-option-choice";
+    const input = document.createElement("input");
+    input.type = "radio";
+    input.name = `theme-${fieldName}`;
+    input.value = value;
+    input.addEventListener("change", () => {
+      if (input.checked) changeThemeField(options, group.closest(".box-settings") as HTMLElement, fieldName, value);
+    });
+    label.appendChild(input);
+    label.appendChild(document.createTextNode(t(options.language, labelKey)));
+    choicesRoot.appendChild(label);
+  }
+  group.appendChild(legend);
+  group.appendChild(choicesRoot);
+  return group;
+}
+
+function makeToggle<K extends "boxStyleFont" | "boxGlow" | "boxNamePlate">(
+  document: Document,
+  options: BoxSettingsPanelOptions,
+  fieldName: K,
+): HTMLElement {
+  const field = document.createElement("label");
+  field.className = "box-toggle";
+  field.dataset.themeField = fieldName;
+  const input = document.createElement("input");
+  input.type = "checkbox";
+  input.id = `theme-${fieldName}`;
+  input.addEventListener("change", () => {
+    changeThemeField(options, field.closest(".box-settings") as HTMLElement, fieldName, input.checked);
+  });
+  field.appendChild(input);
+  field.appendChild(document.createTextNode(t(options.language, fieldLabelKey(fieldName))));
+  return field;
+}
+
+function makeKitControls(document: Document, options: BoxSettingsPanelOptions): HTMLElement {
+  const kit = document.createElement("fieldset");
+  kit.className = "box-kit-controls";
+  kit.id = "box-kit-controls";
+  kit.dataset.boxKit = "true";
+  const legend = document.createElement("legend");
+  legend.textContent = t(options.language, "boxKitLegend");
+  kit.appendChild(legend);
+  kit.appendChild(makeRangeControl(document, options, "boxBorderWidth", 0, 8, 1));
+  kit.appendChild(makeRangeControl(document, options, "boxRadius", 0, 32, 1));
+  kit.appendChild(makeRadioGroup(document, options, "boxCorners", [["round", "boxCornersRound"], ["cut", "boxCornersCut"]]));
+  kit.appendChild(makeToggle(document, options, "boxGlow"));
+  kit.appendChild(makeRangeControl(document, options, "boxPadding", 0, 24, 1));
+  kit.appendChild(makeToggle(document, options, "boxNamePlate"));
+  for (const input of kit.querySelectorAll<HTMLInputElement>("input")) input.dataset.boxKitControl = "true";
+  return kit;
+}
+
+function makeRangeControl<K extends "boxBorderWidth" | "boxRadius" | "boxPadding">(
+  document: Document,
+  options: BoxSettingsPanelOptions,
+  fieldName: K,
+  min: number,
+  max: number,
+  step: number,
+): HTMLElement {
+  const row = document.createElement("div");
+  row.className = "box-kit-range";
+  row.dataset.themeField = fieldName;
+  const label = document.createElement("label");
+  label.htmlFor = `theme-${fieldName}`;
+  label.textContent = t(options.language, fieldLabelKey(fieldName));
+  const output = document.createElement("output");
+  output.id = `theme-${fieldName}-readout`;
+  const input = document.createElement("input");
+  input.type = "range";
+  input.id = `theme-${fieldName}`;
+  input.min = String(min);
+  input.max = String(max);
+  input.step = String(step);
+  input.setAttribute("aria-label", label.textContent);
+  input.addEventListener("input", () => {
+    output.textContent = rangeValue(options.language, Number(input.value));
+    changeThemeField(options, row.closest(".box-settings") as HTMLElement, fieldName, Number(input.value));
+  });
+  row.appendChild(label);
+  row.appendChild(output);
+  row.appendChild(input);
+  input.dataset.boxKitControl = "true";
+  return row;
+}
+
+function makeStyleSample(document: Document, id: BoxStyleId, language: Language): HTMLElement {
+  const preview = document.createElement("span");
+  preview.className = "box-style-preview";
+  const line = document.createElement("span");
+  line.className = "chat-line box-style-sample";
+  line.dataset.boxStyleSample = id;
+  line.style.setProperty("font-size", "12px");
+  line.style.setProperty("font-weight", "700");
+  line.style.setProperty("font-family", "var(--t-box-font, var(--t-font-family, Arial, sans-serif))");
+  line.style.setProperty("gap", "4px");
+  const metadata = document.createElement("span");
+  metadata.className = "chat-meta";
+  const badges = document.createElement("span");
+  badges.className = "chat-badges";
+  badges.textContent = "✦";
+  const name = document.createElement("span");
+  name.className = "chat-name";
+  name.textContent = "pixelfox";
+  const message = document.createElement("span");
+  message.className = "chat-message";
+  message.textContent = t(language, "boxStyleSampleMessage");
+  metadata.appendChild(badges);
+  metadata.appendChild(name);
+  line.appendChild(metadata);
+  line.appendChild(message);
+  preview.appendChild(line);
+  return preview;
+}
+
+function updateStyleSample(sample: HTMLElement | null, id: BoxStyleId, theme: ThemeConfig): void {
+  if (!sample) return;
+  const style = BOX_STYLE_REGISTRY[id];
+  const name = sample.querySelector<HTMLElement>(".chat-name");
+  const accentSource = theme.boxScope === "chat" ? "fixed" : theme.boxAccentSource;
+  const nameColor = accentSource === "name" ? "#b36a2e" : theme.boxAccentColor;
+  const backgroundAlpha = theme.backgroundColor.length === 9
+    ? Number.parseInt(theme.backgroundColor.slice(7, 9), 16) / 255
+    : 1;
+  const rowBackground = theme.backgroundOpacity * backgroundAlpha < LEGIBILITY_OUTLINE_OPACITY_THRESHOLD && theme.panelEnabled
+    ? theme.panelBackgroundColor
+    : theme.backgroundColor;
+  const accentColor = nameColor;
+  const shades = computeBoxAccentShades(accentColor);
+  const readableBackground = id === "custom" ? rowBackground
+    : id === "fenster" && accentSource === "fixed" ? shades.mid
+      : id === "fenster" ? "#354148" : id === "stick" ? "#fff7ea" : style.surface;
+  if (name) name.style.setProperty("color", id === "fenster" && accentSource === "fixed"
+    ? shades.ink
+    : ensureReadableNameColor(nameColor, readableBackground));
+  if (id === "none") sample.style.removeProperty("color");
+  else if (id === "custom") sample.style.setProperty("color", ensureReadableNameColor(theme.textColor, rowBackground));
+  else if (id === "terminal") sample.style.setProperty("color", ensureReadableNameColor(shades.bright, style.surface));
+  else sample.style.setProperty("color", boxStyleTextColor(theme.textColor, style.surface, style.tone));
+
+  if (id === "none") {
+    for (const key of ["boxStyle", "boxTone", "boxWidth", "boxStyleFont", "boxAccentSource", "boxCorners", "boxGlow"] as const) {
+      delete sample.dataset[key];
+    }
+    sample.classList.remove("chat-box-name-plate", "chat-line-newest");
+    sample.style.removeProperty("--t-box-font");
+    sample.style.removeProperty("--t-box-surface");
+    sample.style.removeProperty("--t-row-background");
+    sample.style.removeProperty("background-color");
+    for (const [property] of BOX_ACCENT_PROPERTIES) sample.style.removeProperty(property);
+    return;
+  }
+
+  sample.dataset.boxStyle = id;
+  sample.dataset.boxTone = style.tone;
+  sample.dataset.boxWidth = theme.boxWidth;
+  sample.dataset.boxStyleFont = String(theme.boxStyleFont);
+  sample.dataset.boxAccentSource = accentSource;
+  sample.style.removeProperty("background-color");
+  if (id === "custom") {
+    const rowSurface = themeRowBackground(theme);
+    sample.style.setProperty("--t-box-surface", rowSurface);
+    sample.style.setProperty("--t-row-background", rowSurface);
+  } else {
+    sample.style.removeProperty("--t-box-surface");
+    sample.style.removeProperty("--t-row-background");
+  }
+  for (const [property, shade] of BOX_ACCENT_PROPERTIES) sample.style.setProperty(property, shades[shade]);
+  if (theme.boxStyleFont && style.font !== "inherit") sample.style.setProperty("--t-box-font", `"${style.font}", sans-serif`);
+  else sample.style.removeProperty("--t-box-font");
+  const namePlate = id === "custom" ? theme.boxNamePlate : style.namePlate;
+  sample.classList.toggle("chat-box-name-plate", namePlate);
+  sample.classList.toggle("chat-line-newest", id === "terminal" || style.figure?.visibility === "newest");
+  if (id === "custom") {
+    sample.dataset.boxCorners = theme.boxCorners;
+    sample.dataset.boxGlow = String(theme.boxGlow);
+    sample.style.setProperty("--t-box-border-width", `${theme.boxBorderWidth}px`);
+    sample.style.setProperty("--t-box-radius", `${theme.boxRadius}px`);
+    sample.style.setProperty("--t-box-padding", `${theme.boxPadding}px`);
+  } else {
+    delete sample.dataset.boxCorners;
+    delete sample.dataset.boxGlow;
+    sample.style.removeProperty("--t-box-border-width");
+    sample.style.removeProperty("--t-box-radius");
+    sample.style.removeProperty("--t-box-padding");
+  }
+}
+
+function moveRadioSelection(
+  event: KeyboardEvent,
+  card: HTMLButtonElement,
+  cards: HTMLElement,
+  options: BoxSettingsPanelOptions,
+  panel: HTMLElement,
+): void {
+  const visible = [...cards.querySelectorAll<HTMLButtonElement>("[data-box-style-option]")].filter((item) => !item.hidden);
+  const index = visible.indexOf(card);
+  let next: number | undefined;
+  if (event.key === "ArrowRight" || event.key === "ArrowDown") next = (index + 1) % visible.length;
+  else if (event.key === "ArrowLeft" || event.key === "ArrowUp") next = (index - 1 + visible.length) % visible.length;
+  else if (event.key === "Home") next = 0;
+  else if (event.key === "End") next = visible.length - 1;
+  if (next === undefined) return;
+  event.preventDefault();
+  const target = visible[next]!;
+  changeThemeField(options, panel, "boxStyle", target.dataset.boxStyleOption as BoxStyleId);
+  target.focus();
+}
+
+function changeThemeField<K extends ThemeFieldName>(
+  options: BoxSettingsPanelOptions,
+  panel: HTMLElement,
+  name: K,
+  value: ThemeValues[K],
+): void {
+  const current = options.getTheme()[name];
+  if (Object.is(current, value) || (Array.isArray(current) && Array.isArray(value) &&
+    current.length === value.length && current.every((item, index) => item === value[index]))) return;
+  if (options.setThemeField(name, value)) syncBoxSettingsPanel(panel, options.language, options.getTheme());
+}
+
+function syncRange(panel: HTMLElement, name: "boxBorderWidth" | "boxRadius" | "boxPadding", value: number, language: Language): void {
+  const input = panel.querySelector<HTMLInputElement>(`#theme-${name}`);
+  if (input) input.value = String(value);
+  const output = panel.querySelector<HTMLOutputElement>(`#theme-${name}-readout`);
+  if (output) output.textContent = rangeValue(language, value);
+}
+
+function rangeValue(language: Language, value: number): string {
+  return translate(language, "rangeValue", { value, unit: translate(language, "pixelsUnit") });
+}
+
+function fieldLabelKey(field: ThemeFieldName): TranslationKey {
+  return `field${field[0]!.toUpperCase()}${field.slice(1)}` as TranslationKey;
+}
+
+function categoryKey(category: BoxStyleCategory): TranslationKey {
+  return `boxCategory${category[0]!.toUpperCase()}${category.slice(1)}` as TranslationKey;
+}
+
+function t(language: Language, key: string): string {
+  return translate(language, key as TranslationKey);
+}

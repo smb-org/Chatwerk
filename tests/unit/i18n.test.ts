@@ -31,6 +31,16 @@ describe("Studio translations", () => {
     expect(load("de").comingSoon).toBe("Demnächst verfügbar");
   });
 
+  it("localizes every message box field used by the shared look summary", () => {
+    for (const key of [
+      "fieldBoxStyle", "fieldBoxScope", "boxScopeMessage", "boxScopeChat", "fieldBoxAccentColor", "fieldBoxAccentSource", "fieldBoxWidth", "fieldBoxStyleFont",
+      "fieldBoxBorderWidth", "fieldBoxRadius", "fieldBoxCorners", "fieldBoxGlow", "fieldBoxPadding", "fieldBoxNamePlate",
+    ]) {
+      expect(load("en")[key], `English translation missing ${key}`).toBeTruthy();
+      expect(load("de")[key], `German translation missing ${key}`).toBeTruthy();
+    }
+  });
+
   it("translates all display switch labels and limit states in both languages", () => {
     for (const key of [
       "groupEmotesEffects", "fieldEmotes7tv", "fieldEmotesBttv", "fieldEmotesFfz", "fieldShowPaints",

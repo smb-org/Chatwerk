@@ -4,8 +4,8 @@ import { THEME_FIELDS } from "../../src/shared/theme";
 import { seedStudioSession, selectSettingsTabForField } from "./studio-session";
 
 const shots = ".tmp/shots";
-const tabIds = ["appearance", "layout", "messages", "emotes-effects", "reactions", "filters"];
-const tabLabels = ["Appearance", "Layout", "Messages", "Emotes & Effects", "Reactions", "Filters"];
+const tabIds = ["appearance", "layout", "messages", "boxes", "emotes-effects", "reactions", "filters"];
+const tabLabels = ["Appearance", "Layout", "Messages", "Boxes", "Emotes & Effects", "Reactions", "Filters"];
 
 async function openStudio(page: Page, viewport = { width: 1440, height: 900 }): Promise<void> {
   const identity = await seedStudioSession(page);
@@ -43,7 +43,7 @@ test("settings tabs own every non-channel theme field and translate Appearance",
       return { name: control.getAttribute("data-theme-field"), group, panelGroups: panel?.dataset.groups };
     }));
   const expectedFields = Object.entries(THEME_FIELDS)
-    .filter(([, definition]) => definition.ui.group !== "Channels")
+    .filter(([, definition]) => definition.ui.group !== "Channels" && definition.ui.group !== "Boxes")
     .map(([name, definition]) => ({ name, group: definition.ui.group }));
   expect(renderedFields).toHaveLength(expectedFields.length);
   for (const field of expectedFields) {
@@ -61,6 +61,7 @@ test("settings tabs own every non-channel theme field and translate Appearance",
       .map(([name]) => name);
     expect(actual).toEqual(expected);
   }
+  await expect(page.locator("#settings-tabpanel-boxes #box-style-options [role=radio]")).toHaveCount(17);
 
   await page.locator("#account-menu > summary").click();
   await page.locator("#language-de").click();
@@ -76,9 +77,9 @@ test("settings tabs support roving keyboard navigation", async ({ page }) => {
   await expect(tabs.nth(1)).toHaveAttribute("aria-selected", "true");
   await expect(tabs.nth(0)).toHaveAttribute("tabindex", "-1");
   await page.keyboard.press("End");
-  await expect(tabs.nth(5)).toBeFocused();
+  await expect(tabs.nth(6)).toBeFocused();
   await page.keyboard.press("ArrowLeft");
-  await expect(tabs.nth(4)).toBeFocused();
+  await expect(tabs.nth(5)).toBeFocused();
   await page.keyboard.press("Home");
   await expect(tabs.nth(0)).toBeFocused();
   await expect(tabs.nth(0)).toHaveAttribute("aria-selected", "true");
@@ -143,6 +144,16 @@ test("tab switching leaves the status, tab strip, warning slot, and preview stag
     await selectTab(page, name);
     expect(await geometry()).toEqual(initial);
   }
+
+  const firstControlTop = async (tabId: string, selector: string): Promise<number> => {
+    await selectTab(page, tabLabels[tabIds.indexOf(tabId)]!);
+    return page.locator(selector).first().evaluate((element) => element.getBoundingClientRect().top);
+  };
+  const appearanceTop = await firstControlTop("appearance", "#settings-tabpanel-appearance .settings-group .theme-control");
+  const layoutTop = await firstControlTop("layout", "#settings-tabpanel-layout .settings-group .theme-control");
+  const boxesTop = await firstControlTop("boxes", "#settings-tabpanel-boxes .box-settings-controls [data-theme-field='boxScope']");
+  expect(appearanceTop).toBeGreaterThan(layoutTop);
+  expect(boxesTop).toBe(layoutTop);
 });
 
 test("settings stay left of the preview and preview controls stay anchored to it", async ({ page }) => {

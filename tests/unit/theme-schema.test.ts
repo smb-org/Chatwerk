@@ -32,7 +32,7 @@ describe("theme schema", () => {
   it("ships valid defaults and gives each field ordered UI metadata", () => {
     expect(validateTheme(DEFAULTS)).toEqual(DEFAULTS);
     expect(THEME_UI_GROUPS).toEqual([
-      "Text", "Colors", "Panel", "Layout", "Messages", "Emotes & Effects", "Reactions", "Channels", "Filters", "Advanced",
+      "Text", "Colors", "Panel", "Layout", "Messages", "Boxes", "Emotes & Effects", "Reactions", "Channels", "Filters", "Advanced",
     ]);
     for (const field of Object.values(THEME_FIELDS)) {
       expect(field.ui.label).toBeTruthy();
@@ -78,7 +78,11 @@ describe("theme schema", () => {
     const fields = Object.keys(THEME_FIELDS) as Array<keyof typeof THEME_FIELDS>;
     expect(fields.map(cssVariableName)).toContain("--t-font-family");
     expect(Object.keys(themeCssVariables(DEFAULTS))).toEqual(fields
-      .filter((field) => !["channels", "hideNumbers", "filterWords", "filterPrefixes", "hideBots", "showSharedChat", "botNames"].includes(field))
+      .filter((field) => ![
+        "channels", "hideNumbers", "filterWords", "filterPrefixes", "hideBots", "showSharedChat", "botNames",
+        "boxStyle", "boxScope", "boxAccentColor", "boxAccentSource", "boxWidth", "boxStyleFont", "boxBorderWidth", "boxRadius",
+        "boxCorners", "boxGlow", "boxPadding", "boxNamePlate",
+      ].includes(field))
       .map(cssVariableName));
     for (const field of ["channels", "hideNumbers", "filterWords", "filterPrefixes", "hideBots", "showSharedChat", "botNames"] as const) {
       expect(themeCssVariables(DEFAULTS)).not.toHaveProperty(cssVariableName(field));
@@ -343,5 +347,45 @@ describe("theme schema", () => {
       expect(validateShareableTheme({ [key]: DEFAULTS[key] })).toHaveProperty(key, DEFAULTS[key]);
     }
     expect(THEME_FIELDS.badgesHomies.defaultValue).toBe(false);
+  });
+
+  it("adds schema-version-one message boxes with safe defaults, validation, and shareability", () => {
+    expect(SCHEMA_VERSION).toBe(1);
+    expect(DEFAULTS).toMatchObject({
+      boxStyle: "none",
+      boxScope: "message",
+      boxAccentColor: "#35c8ff",
+      boxAccentSource: "fixed",
+      boxWidth: "fit",
+      boxStyleFont: true,
+      boxBorderWidth: 2,
+      boxRadius: 8,
+      boxCorners: "round",
+      boxGlow: false,
+      boxPadding: 8,
+      boxNamePlate: true,
+    });
+
+    const saved = validateTheme({ schemaVersion: 1, boxStyle: "neon", boxAccentColor: "#35c8ff", boxWidth: "full" });
+    expect(saved).toMatchObject({ schemaVersion: 1, boxStyle: "neon", boxAccentColor: "#35c8ff", boxWidth: "full" });
+    expect(validateTheme({ schemaVersion: 1, boxScope: "chat" })).toMatchObject({ schemaVersion: 1, boxScope: "chat" });
+    expect(() => validateTheme({ boxScope: "overlay" })).toThrow();
+    expect(validateTheme({ schemaVersion: 1, boxStyle: "future-style" }).boxStyle).toBe("none");
+    expect(validateTheme({ schemaVersion: 1, boxStyle: "custom", boxBorderWidth: 6, boxCorners: "cut" }))
+      .toMatchObject({ boxStyle: "custom", boxBorderWidth: 6, boxCorners: "cut" });
+    expect(() => validateTheme({ boxAccentColor: "cyan" })).toThrow();
+    expect(() => validateTheme({ boxBorderWidth: 9 })).toThrow();
+    expect(() => validateTheme({ boxRadius: 33 })).toThrow();
+    expect(() => validateTheme({ boxPadding: 25 })).toThrow();
+
+    const shareableValues = {
+      boxStyle: "neon", boxScope: "chat", boxAccentColor: "#123456", boxAccentSource: "name", boxWidth: "full",
+      boxStyleFont: false, boxBorderWidth: 6, boxRadius: 16, boxCorners: "cut", boxGlow: true, boxPadding: 20,
+      boxNamePlate: false,
+    } as const;
+    for (const field of Object.keys(shareableValues) as Array<keyof typeof shareableValues>) {
+      expect(getShareableThemeKeys()).toContain(field);
+    }
+    expect(validateShareableTheme(shareableValues)).toMatchObject(shareableValues);
   });
 });
