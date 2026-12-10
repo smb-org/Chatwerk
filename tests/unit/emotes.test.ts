@@ -117,6 +117,26 @@ describe("emote lookup", () => {
     ]);
   });
 
+  it("keeps GIF text ranges clear of Twitch and third-party emote matching", () => {
+    const lookup = {
+      resolve: vi.fn((name: string) => name === "Pog" || name === "Kappa" ? asset(name) : undefined),
+    };
+
+    expect(splitMessage(
+      "Pog Kappa",
+      [{ id: "25", ranges: [{ start: 0, end: 2 }] }],
+      lookup,
+      true,
+      undefined,
+      [{ start: 0, end: 2, name: "Pog", url: "https://media4.giphy.com/gif.gif" }],
+    )).toEqual([
+      { type: "gif", name: "Pog", url: "https://media4.giphy.com/gif.gif" },
+      { type: "text", value: " " },
+      { type: "emote", name: "Kappa", url: "https://cdn.7tv.app/emote/Kappa/2x.webp", zeroWidth: false },
+    ]);
+    expect(lookup.resolve).not.toHaveBeenCalledWith("Pog", undefined);
+  });
+
   it("loads global and channel emotes into the same name lookup", async () => {
     const provider = {
       name: "test",

@@ -1,4 +1,5 @@
 import type { IrcEmote } from "./irc-parse";
+import type { TwitchGif } from "./gifs";
 import { createSevenTvEventApi, type SevenTvEvent, type SevenTvEventApi } from "./seventv-events";
 import { isAllowedImageUrl } from "../shared/hosts";
 
@@ -39,7 +40,8 @@ export interface EmoteLookupOptions {
 
 export type MessagePart =
   | { type: "text"; value: string }
-  | { type: "emote"; name: string; url: string; zeroWidth: boolean; overlays?: Array<{ name: string; url: string }> };
+  | { type: "emote"; name: string; url: string; zeroWidth: boolean; overlays?: Array<{ name: string; url: string }> }
+  | { type: "gif"; name: string; url: string };
 
 interface IndexedPart {
   start: number;
@@ -335,8 +337,10 @@ export function splitMessage(
   lookup?: Pick<EmoteLookup, "resolve">,
   includeProviderEmotes = true,
   channelId?: string,
+  twitchGifs: TwitchGif[] = [],
 ): MessagePart[] {
   const indexed: IndexedPart[] = [];
+  const gifRanges: Array<{ start: number; end: number }> = [];
   const codePointToUtf16: number[] = [];
   let utf16Offset = 0;
   for (const codePoint of text) {
@@ -344,12 +348,25 @@ export function splitMessage(
     utf16Offset += codePoint.length;
   }
   codePointToUtf16.push(utf16Offset);
+  for (const gif of twitchGifs) {
+    if (!Number.isInteger(gif.start) || !Number.isInteger(gif.end) || gif.start < 0 || gif.end < gif.start ||
+      gif.end + 1 >= codePointToUtf16.length) continue;
+    const start = codePointToUtf16[gif.start]!;
+    const end = codePointToUtf16[gif.end + 1]!;
+    if (text.slice(start, end) !== gif.name) continue;
+    gifRanges.push({ start, end });
+    indexed.push({ start, end, part: { type: "gif", name: gif.name, url: gif.url } });
+  }
+  const overlapsGif = (start: number, end: number): boolean =>
+    gifRanges.some((range) => start < range.end && end > range.start);
+
   for (const emote of twitchEmotes) {
     for (const range of emote.ranges) {
       if (!Number.isInteger(range.start) || !Number.isInteger(range.end) || range.start < 0 ||
         range.end < range.start || range.end + 1 >= codePointToUtf16.length) continue;
       const start = codePointToUtf16[range.start]!;
       const end = codePointToUtf16[range.end + 1]!;
+      if (overlapsGif(start, end)) continue;
       const name = text.slice(start, end);
       const localAsset = lookup?.resolve(name, channelId);
       indexed.push({
@@ -377,6 +394,7 @@ export function splitMessage(
     for (const match of text.matchAll(/\S+/gu)) {
       const token = match[0];
       const tokenStart = match.index;
+      if (overlapsGif(tokenStart, tokenStart + token.length)) continue;
       const exact = lookup.resolve(token, channelId);
       let startOffset = 0;
       let endOffset = token.length;

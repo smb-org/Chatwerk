@@ -66,7 +66,7 @@ const quietLines = [
   ["sample_tobi", "WaveHi good to see everyone here.", "#A6E3A1"],
   ["sample_amber", "PartyPop the timing was perfect!", "#F28B7D"],
   ["sample_modmoth", "Moderator, subscriber, and VIP all in one chat.", "#CBA6F7"],
-  ["sample_jay", "waves hello to @sample as everyone arrives!", "#94E2D5"],
+  ["sample_jay", "[Happy dance GIF by sample]", "#94E2D5"],
   ["sample_ember", "Thanks for the highlighted reward message!", "#F5C2E7"],
   ["sample_cheer", "Cheer250 let's go!", "#E9A23B"],
   ["sample_wordsmith", "supercalifragilisticexpialidocious".repeat(3), "#A6E3A1"],
@@ -151,6 +151,9 @@ export function createScenarioMessages(name: ScenarioName, channel: string, incl
         "display-name": userLogin,
         color,
         ...(isSample ? { "chatwerk-sample": "1", ...(detailIndex !== null ? quietDetails[detailIndex]?.tags : {}) } : {}),
+        ...(name === "quiet" && includeSharedChat && index === 5
+          ? { gifs: "0-26|sample-gif|/assets/samples/twitch-emote.svg" }
+          : {}),
         ...(name === "raid" && index === 0 ? { "msg-id": "raid", "msg-param-viewerCount": "57" } : {}),
         ...(name === "sub" && index === 0 ? { "msg-id": "sub", "msg-param-months": "1" } : {}),
         ...(name === "bits" && index === 0 ? { bits: "250" } : {}),

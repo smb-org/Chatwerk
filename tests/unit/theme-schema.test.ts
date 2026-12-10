@@ -143,6 +143,20 @@ describe("theme schema", () => {
     expect(() => validateTheme({ ...DEFAULTS, emoteScale: "3em" })).toThrow();
   });
 
+  it("adds Twitch GIF controls without changing the theme schema version", () => {
+    expect(SCHEMA_VERSION).toBe(1);
+    expect(DEFAULTS.showGifs).toBe(true);
+    expect(DEFAULTS.gifHeight).toBe(6);
+    expect(THEME_FIELDS.showGifs.ui).toMatchObject({ group: "Emotes & Effects", label: "Show Twitch GIFs", control: "toggle" });
+    expect(THEME_FIELDS.gifHeight.ui).toMatchObject({ group: "Emotes & Effects", label: "GIF height", control: "range" });
+    expect(THEME_FIELDS.gifHeight.range).toMatchObject({ min: 2, max: 12, step: 0.5, unit: "em" });
+    expect(validateTheme({ schemaVersion: 1, showGifs: false, gifHeight: 10.5 }))
+      .toMatchObject({ schemaVersion: 1, showGifs: false, gifHeight: 10.5 });
+    expect(migrate({ schemaVersion: 1 })).toMatchObject({ schemaVersion: 1, showGifs: true, gifHeight: 6 });
+    expect(() => validateTheme({ showGifs: "false" })).toThrow();
+    expect(() => validateTheme({ gifHeight: 10.25 })).toThrow();
+  });
+
   it("validates shareable reaction toggles, intensity, sound, and volume at schema version 1", () => {
     expect(SCHEMA_VERSION).toBe(1);
     expect(DEFAULTS).toMatchObject({

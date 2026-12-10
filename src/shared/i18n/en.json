@@ -146,6 +146,8 @@
   "fieldBadgesFfz": "FFZ badges",
   "fieldBadgesChatterino": "Chatterino badges",
   "fieldBadgesHomies": "Chatterino Homies badges",
+  "fieldShowGifs": "Show Twitch GIFs",
+  "fieldGifHeight": "GIF height",
   "fieldReactionRaid": "Raid",
   "fieldReactionSub": "New subscription",
   "fieldReactionResub": "Resubscription",
