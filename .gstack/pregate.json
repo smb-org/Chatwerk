@@ -26,6 +26,7 @@
       "tests/unit/studio-assets.test.ts",
       "tests/unit/studio-retry.test.ts",
       "tests/unit/studio-settings-tabs.test.ts",
+      "tests/unit/box-page.test.ts",
       "tests/unit/widget-export.test.ts"
     ],
     "src/worker/**": [
@@ -52,6 +53,7 @@
       "tests/unit/features-off.test.ts",
       "tests/unit/i18n.test.ts",
       "tests/unit/live.test.ts",
+      "tests/unit/box-styles.test.ts",
       "tests/unit/protocol-compat.test.ts",
       "tests/unit/reactions.test.ts",
       "tests/unit/render.test.ts",

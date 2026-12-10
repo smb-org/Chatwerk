@@ -18,7 +18,7 @@ test("file flags hide reactions and Hype Train without changing saved themes or 
   await page.goto("/studio?hypeTrain=denied");
   await expect(page.locator("#status-visible")).toHaveText("Saved, rev 0");
   await expect(page).toHaveURL(/\/studio\?hypeTrain=denied$/u);
-  await expect(page.getByRole("tab")).toHaveText(["Appearance", "Layout", "Messages", "Emotes & Effects", "Filters"]);
+  await expect(page.getByRole("tab")).toHaveText(["Appearance", "Layout", "Messages", "Boxes", "Emotes & Effects", "Filters"]);
   await expect(page.locator('[data-theme-field^="reaction"]')).toHaveCount(0);
   await expect(page.locator("#hype-train-consent")).toHaveCount(0);
   for (const id of ["rehearse-raid", "rehearse-sub", "rehearse-bits", "rehearse-hype-train"]) {

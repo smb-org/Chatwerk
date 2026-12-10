@@ -1,9 +1,116 @@
 import { mkdirSync } from "node:fs";
 import path from "node:path";
 import { expect, test } from "@playwright/test";
+import { BOX_STYLE_IDS } from "../../src/shared/box-styles";
+import { DEFAULTS } from "../../src/shared/theme";
 import { e2eOrigin, seedStudioSession, setThemeChecked } from "./studio-session";
 
 const tinyImage = '<svg xmlns="http://www.w3.org/2000/svg" width="2" height="2"><rect width="2" height="2" fill="#e9a23b"/></svg>';
+
+test("sample GIFs stay below the name at their set height for every box style and scope", async ({ page }) => {
+  test.setTimeout(90_000);
+  await seedStudioSession(page);
+  await page.setViewportSize({ width: 1_440, height: 960 });
+  await page.goto("/studio");
+  await expect(page.locator("#status-visible")).toHaveText("Saved, rev 0");
+  if (await page.locator("#first-run-done").isVisible()) await page.locator("#first-run-done").click();
+  await page.locator("#preview-size-preset").selectOption("custom");
+  await page.locator("#preview-custom-width").fill("400");
+  await page.locator("#preview-custom-height").fill("2160");
+  await page.locator("#preview-custom-apply").click();
+  await expect.poll(() => page.frameLocator("#studio-preview").locator("body").evaluate(() => innerHeight)).toBe(2160);
+
+  const chat = page.frameLocator("#studio-preview").locator("#chat");
+  const previewTheme: typeof DEFAULTS = {
+    ...DEFAULTS,
+    layout: "stack",
+    lineOrder: "name-first",
+    panelEnabled: false,
+    boxScope: "message",
+    boxStyle: "kante",
+    boxNamePlate: true,
+    boxWidth: "full",
+    fontSize: 24,
+    gifHeight: 6,
+    maxLines: 6,
+    maxChatHeight: 2160,
+    motion: "none",
+    showGifs: true,
+  };
+  await page.evaluate((theme) => {
+    const preview = document.querySelector<HTMLIFrameElement>("#studio-preview");
+    preview?.contentWindow?.postMessage({ type: "chatwerk:studio-theme", theme }, "*");
+  }, previewTheme);
+  await expect(chat).toHaveAttribute("data-box-style", "kante");
+  await page.evaluate(() => {
+    document.querySelector<HTMLIFrameElement>("#studio-preview")?.contentWindow?.postMessage({
+      type: "chatwerk:studio-scenario", scenario: "quiet", includeSharedChat: true,
+    }, "*");
+  });
+  const gifRow = chat.locator(".chat-line.chat-has-gif");
+  await expect(gifRow).toHaveCount(1);
+  await expect(gifRow.locator("img.chat-gif")).toBeVisible();
+  await expect.poll(() => gifRow.locator("img.chat-gif").evaluate((image) => (image as HTMLImageElement).naturalWidth))
+    .toBeGreaterThan(0);
+
+  for (const boxScope of ["message", "chat"] as const) {
+    for (const boxStyle of BOX_STYLE_IDS) {
+      await page.evaluate(({ theme, boxScope, boxStyle }) => {
+        const preview = document.querySelector<HTMLIFrameElement>("#studio-preview");
+        preview?.contentWindow?.postMessage({
+          type: "chatwerk:studio-theme", theme: { ...theme, boxScope, boxStyle },
+        }, "*");
+      }, { theme: previewTheme, boxScope, boxStyle });
+      await expect.poll(() => chat.evaluate((root) => `${root.dataset.boxScope}/${root.dataset.boxStyle ?? "none"}`))
+        .toBe(`${boxScope}/${boxStyle}`);
+
+      await chat.evaluate(() => new Promise<void>((resolve) => {
+        requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
+      }));
+      const geometry = await chat.evaluate((root) => {
+        const line = root.querySelector<HTMLElement>(".chat-line.chat-has-gif");
+        if (!line) return null;
+        const name = line.querySelector<HTMLElement>(".chat-name")!;
+        const badges = line.querySelector<HTMLElement>(".chat-badges")!;
+        const slot = line.querySelector<HTMLElement>(".chat-gif-slot")!;
+        const image = line.querySelector<HTMLImageElement>("img.chat-gif");
+        const lineRect = line.getBoundingClientRect();
+        const slotRect = slot.getBoundingClientRect();
+        const chatRect = root.getBoundingClientRect();
+        const chatStyle = getComputedStyle(root);
+        return {
+          nameBottom: name.getBoundingClientRect().bottom,
+          badgeDisplay: getComputedStyle(badges).display,
+          naturalWidth: image?.naturalWidth ?? 0,
+          slotHeight: slotRect.height,
+          slotTop: slotRect.top,
+          slotBottom: slotRect.bottom,
+          lineBottom: lineRect.bottom,
+          slotLeft: slotRect.left,
+          lineLeft: lineRect.left,
+          lineRight: lineRect.right,
+          slotRight: slotRect.right,
+          chatContentLeft: chatRect.left + (Number.parseFloat(chatStyle.paddingLeft) || 0),
+          chatContentRight: chatRect.right - (Number.parseFloat(chatStyle.paddingRight) || 0),
+        };
+      });
+      expect(geometry, `${boxStyle}/${boxScope} keeps the sample GIF in the chat`).not.toBeNull();
+      if (!geometry) continue;
+      expect(geometry.badgeDisplay, `${boxStyle}/${boxScope} hides the empty badges element`).toBe("none");
+      expect(geometry.naturalWidth, `${boxStyle}/${boxScope} keeps the GIF image`).toBeGreaterThan(0);
+      expect(geometry.slotHeight, `${boxStyle}/${boxScope} keeps the configured GIF height`).toBeCloseTo(144, 0);
+      expect(geometry.slotTop, `${boxStyle}/${boxScope} places the GIF below the name`).toBeGreaterThan(geometry.nameBottom);
+      expect(geometry.slotBottom, `${boxStyle}/${boxScope} keeps the GIF inside its row`).toBeLessThanOrEqual(geometry.lineBottom + 0.5);
+      if (boxScope === "message") {
+        expect(geometry.slotLeft, `${boxStyle} keeps the GIF inside the message box`).toBeGreaterThanOrEqual(geometry.lineLeft);
+        expect(geometry.slotRight, `${boxStyle} keeps the GIF inside the message box`).toBeLessThanOrEqual(geometry.lineRight);
+      } else {
+        expect(geometry.slotLeft, `${boxStyle} keeps the GIF inside the chat box`).toBeGreaterThanOrEqual(geometry.chatContentLeft - 1);
+        expect(geometry.slotRight, `${boxStyle} keeps the GIF inside the chat box`).toBeLessThanOrEqual(geometry.chatContentRight + 1);
+      }
+    }
+  }
+});
 
 test("overlay reserves Twitch GIF height until its mocked image loads", async ({ page }) => {
   const imageUrl = "https://media4.giphy.com/media/mock/giphy.gif?cid=a,b&ep=v1_gifs&rid=x.gif";

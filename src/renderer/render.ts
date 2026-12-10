@@ -10,6 +10,8 @@ import {
   themeRowBackground,
   type ThemeConfig,
 } from "../shared/theme";
+import { BOX_STYLE_REGISTRY, boxStyleTextColor, computeBoxAccentShades } from "../shared/box-styles";
+import type { BoxAccentShades, BoxStyleDefinition } from "../shared/box-styles";
 import { shouldFilterMessage } from "./filters";
 import { BoundedTickerQueue } from "./ticker-queue";
 import type { CommonMessage, IrcEvent } from "./irc-parse";
@@ -102,6 +104,9 @@ export function createChatRenderer(options: ChatRendererOptions): ChatRenderer {
   let localMessageId = 0;
   const tickerQueue = new BoundedTickerQueue<PendingMessage>(limit);
   let tickerActive: RenderedLine | undefined;
+  let newestLine: RenderedLine | undefined;
+  let clearingLines = false;
+  let boxFrame: HTMLElement | undefined;
   let activeChannels = normalizeChannels(theme.channels);
   let scheduled = false;
   let scheduleHandle: unknown;
@@ -130,9 +135,39 @@ export function createChatRenderer(options: ChatRendererOptions): ChatRenderer {
   let layoutScheduleHandle: unknown;
   let emoteRefreshScheduled = false;
   let emoteRefreshHandle: unknown;
+  let fontRefreshScheduled = false;
+  let fontRefreshHandle: unknown;
   let pendingEmoteRefreshAll = false;
   const pendingEmoteRefreshRooms = new Set<string>();
   const watchedImages = new WeakSet<HTMLImageElement>();
+
+  const syncChatWidth = (): void => {
+    if (theme.boxStyle === "none") {
+      root.style.removeProperty("--t-chat-width");
+      return;
+    }
+    const insets = theme.panelEnabled && theme.boxScope === "message"
+      ? 2 * (theme.panelPadding + theme.panelBorderWidth)
+      : 0;
+    const width = root.getBoundingClientRect().width - insets;
+    if (width > 0) root.style.setProperty("--t-chat-width", `${width}px`);
+    else root.style.removeProperty("--t-chat-width");
+  };
+
+  const scheduleFontRefresh = (): void => {
+    if (disposed || fontRefreshScheduled) return;
+    fontRefreshScheduled = true;
+    const handle = schedule(() => {
+      fontRefreshScheduled = false;
+      fontRefreshHandle = undefined;
+      if (disposed) return;
+      for (const line of lines) remeasureTickerWidth(line);
+      pruneToHeight();
+    });
+    if (fontRefreshScheduled) fontRefreshHandle = handle;
+  };
+  const fontSet = root.ownerDocument.fonts;
+  fontSet?.addEventListener("loadingdone", scheduleFontRefresh);
 
   const scheduleHeightPrune = (): void => {
     if (disposed || layoutScheduled) return;
@@ -176,10 +211,17 @@ export function createChatRenderer(options: ChatRendererOptions): ChatRenderer {
   const applyTheme = (): void => {
     root.dataset.lineOrder = theme.lineOrder;
     root.dataset.layout = theme.layout;
+    root.dataset.boxScope = theme.boxScope;
+    const rootBoxStyle = theme.boxStyle === "none" ? undefined : BOX_STYLE_REGISTRY[theme.boxStyle];
+    if (rootBoxStyle) root.dataset.boxStyle = rootBoxStyle.id;
+    else delete root.dataset.boxStyle;
+    root.dataset.boxNamePlate = String(Boolean(rootBoxStyle && hasActiveBoxNamePlate(theme, rootBoxStyle)));
     root.dataset.motion = theme.motion;
     root.dataset.heightLimited = theme.layout === "stack" && theme.maxChatHeight > 0 ? "true" : "false";
     root.dataset.panelEnabled = String(theme.panelEnabled);
     root.style.setProperty("--t-gif-height", `${theme.gifHeight}em`);
+    applyRootBoxAccent(root, theme);
+    syncBoxFrame();
     if (!providerSettingsDeferred) {
       options.emotes?.setProviderEnabled("7TV", theme.emotes7tv);
       options.emotes?.setProviderEnabled("BTTV", theme.emotesBttv);
@@ -197,10 +239,12 @@ export function createChatRenderer(options: ChatRendererOptions): ChatRenderer {
     for (const line of lines) {
       applyLineThemeClasses(line.node, theme);
       syncGifRowClass(line.node, line.message, theme.layout);
+      applyBoxLineStyle(line.node, line.event, theme);
     }
     for (const [name, value] of Object.entries(themeCssVariables(theme))) root.style.setProperty(name, value);
     root.style.setProperty("--t-row-background", themeRowBackground(theme));
     root.style.setProperty("--t-panel-background", themePanelBackground(theme));
+    syncChatWidth();
     const outline = effectiveOutline(theme);
     root.style.setProperty("--t-outline", `${outline.width}px`);
     root.style.setProperty("--t-outline-color", outline.color);
@@ -232,7 +276,9 @@ export function createChatRenderer(options: ChatRendererOptions): ChatRenderer {
       if (name) {
         const sample = line.event.tags["chatwerk-sample"] === "1";
         const paint = theme.showPaints && !providerSettingsDeferred ? options.paints?.resolve(line.userId ?? "", sample) : undefined;
-        applyNamePaint(name, paint, nameColorFor(line.event, theme, isHighlighted(line.node)));
+        const color = nameColorFor(line.event, theme, isHighlighted(line.node));
+        applyLineNamePaint(name, line.node, line.event, theme, paint, color);
+        applyBoxLineAccent(line.node, theme, line.event, color);
         if (!sample && line.userId && !providerSettingsDeferred && (theme.showPaints || (theme.showBadges && theme.badges7tv))) {
           void options.paints?.load(line.userId);
         }
@@ -248,8 +294,93 @@ export function createChatRenderer(options: ChatRendererOptions): ChatRenderer {
       }
       remeasureTickerWidth(line);
     }
+    updateNewestMarker();
     if (theme.layout === "stack") enforceLineLimit();
     if (lines.size > 0) scheduleHeightPrune();
+  };
+
+  const keepBoxFrame = (): void => {
+    if (boxFrame && boxFrame.parentNode !== root) root.insertBefore(boxFrame, root.firstChild);
+  };
+
+  const syncBoxFrame = (): void => {
+    const style = theme.boxStyle === "none" ? undefined : BOX_STYLE_REGISTRY[theme.boxStyle];
+    if (theme.boxScope !== "chat" || !style) {
+      boxFrame?.remove();
+      boxFrame = undefined;
+      root.style.removeProperty("--t-box-font");
+      root.style.removeProperty("--t-box-frame-surface");
+      root.style.removeProperty("--t-box-padding");
+      return;
+    }
+
+    root.dataset.boxStyle = style.id;
+    if (!boxFrame) {
+      boxFrame = root.ownerDocument.createElement("div");
+      boxFrame.className = "chat-line chat-box-frame";
+      boxFrame.setAttribute("aria-hidden", "true");
+    }
+    const frame = boxFrame;
+    frame.dataset.boxScope = "chat";
+    frame.dataset.boxStyle = style.id;
+    frame.dataset.boxTone = style.tone;
+    frame.dataset.boxWidth = "full";
+    frame.dataset.boxStyleFont = String(theme.boxStyleFont);
+    frame.dataset.boxAccentSource = effectiveBoxAccentSource(theme);
+    frame.classList.toggle("chat-box-name-plate", style.id === "fenster" && theme.layout === "stack");
+    const surface = style.id === "custom" ? "var(--t-row-background)" : style.surface;
+    frame.style.setProperty("--t-box-surface", surface);
+    frame.style.setProperty("--t-box-frame-surface", surface);
+    if (theme.boxStyleFont && style.font !== "inherit") {
+      const font = `"${style.font}", sans-serif`;
+      root.style.setProperty("--t-box-font", font);
+      frame.style.setProperty("--t-box-font", font);
+    } else {
+      root.style.removeProperty("--t-box-font");
+      frame.style.removeProperty("--t-box-font");
+    }
+    if (style.id === "custom") {
+      frame.dataset.boxCorners = theme.boxCorners;
+      frame.dataset.boxGlow = String(theme.boxGlow);
+      frame.style.setProperty("--t-box-border-width", `${theme.boxBorderWidth}px`);
+      frame.style.setProperty("--t-box-radius", `${theme.boxRadius}px`);
+      frame.style.setProperty("--t-box-padding", `${theme.boxPadding}px`);
+      root.style.setProperty("--t-box-padding", `${theme.boxPadding}px`);
+    } else {
+      delete frame.dataset.boxCorners;
+      delete frame.dataset.boxGlow;
+      frame.style.removeProperty("--t-box-border-width");
+      frame.style.removeProperty("--t-box-radius");
+      frame.style.removeProperty("--t-box-padding");
+      root.style.removeProperty("--t-box-padding");
+    }
+    if (style.figure) {
+      frame.dataset.boxFigureAnchor = style.figure.anchor;
+      frame.dataset.boxFigureVisibility = style.figure.visibility;
+      frame.dataset.boxFigureVisible = String(style.figure.visibility === "all" || Boolean(newestLine));
+      const figure = root.ownerDocument.createElement("img");
+      figure.className = "chat-box-figure";
+      figure.src = style.figure.asset;
+      figure.alt = "";
+      figure.dataset.anchor = style.figure.anchor;
+      figure.dataset.visibility = style.figure.visibility;
+      frame.replaceChildren(figure);
+    } else {
+      delete frame.dataset.boxFigureAnchor;
+      delete frame.dataset.boxFigureVisibility;
+      delete frame.dataset.boxFigureVisible;
+      frame.replaceChildren();
+    }
+    if (style.id === "fenster" && theme.layout === "stack") {
+      const metadata = root.ownerDocument.createElement("span");
+      metadata.className = "chat-meta";
+      const title = root.ownerDocument.createElement("span");
+      title.className = "chat-name";
+      title.textContent = "Chat";
+      metadata.appendChild(title);
+      frame.appendChild(metadata);
+    }
+    keepBoxFrame();
   };
 
   const removeLine = (line: RenderedLine): void => {
@@ -265,6 +396,10 @@ export function createChatRenderer(options: ChatRendererOptions): ChatRenderer {
     if (line.sourceId && linesBySourceId.get(line.sourceId) === line) linesBySourceId.delete(line.sourceId);
     if (tickerActive === line) tickerActive = undefined;
     line.node.remove();
+    if (line === newestLine && !clearingLines) {
+      newestLine = undefined;
+      updateNewestMarker();
+    }
     if (wasVisible && heightPrunedLines.size > 0) scheduleHeightPrune();
   };
 
@@ -282,6 +417,7 @@ export function createChatRenderer(options: ChatRendererOptions): ChatRenderer {
     pending = [];
     const fragment = root.ownerDocument.createDocumentFragment();
     const now = Date.now();
+    let newestBatchLine: RenderedLine | undefined;
     for (const item of batch) {
       const remainingLifetime = theme.lifetime - (now - item.receivedAt);
       if (!theme.neverFade && remainingLifetime <= 0) continue;
@@ -294,9 +430,11 @@ export function createChatRenderer(options: ChatRendererOptions): ChatRenderer {
       if (line.record.sourceId) linesBySourceId.set(line.record.sourceId, line.record);
       line.record.node = line.node;
       fragment.appendChild(line.node);
+      newestBatchLine = line.record;
       if (!theme.neverFade) armLifetime(line.record, remainingLifetime);
     }
     root.appendChild(fragment);
+    if (newestBatchLine) updateNewestMarker(newestBatchLine);
     for (const line of lines) watchLineImages(line.node);
     pruneToHeight(false);
   };
@@ -372,7 +510,9 @@ export function createChatRenderer(options: ChatRendererOptions): ChatRenderer {
     if (line.record.sourceId) linesBySourceId.set(line.record.sourceId, line.record);
     tickerActive = line.record;
     root.replaceChildren(line.node);
-    updateTickerDuration(line.record);
+    keepBoxFrame();
+    updateNewestMarker(line.record);
+    remeasureTickerWidth(line.record);
     line.node.addEventListener("animationend", () => {
       if (tickerActive !== line.record) return;
       removeLine(line.record);
@@ -384,7 +524,7 @@ export function createChatRenderer(options: ChatRendererOptions): ChatRenderer {
     const rows = [...lines]
       .filter((line) => !heightPrunedLines.has(line) && line.node.parentNode === root)
       .sort((left, right) => left.receivedAt - right.receivedAt);
-    const currentRows = [...root.children].filter((child) => child.classList.contains("chat-line")) as HTMLElement[];
+    const currentRows = [...root.children].filter((child) => child.classList.contains("chat-line") && !child.classList.contains("chat-box-frame")) as HTMLElement[];
     let firstOutOfOrder = 0;
     while (firstOutOfOrder < rows.length && currentRows[firstOutOfOrder] === rows[firstOutOfOrder]!.node) firstOutOfOrder += 1;
     for (let index = firstOutOfOrder; index < rows.length; index += 1) root.appendChild(rows[index]!.node);
@@ -409,6 +549,9 @@ export function createChatRenderer(options: ChatRendererOptions): ChatRenderer {
     if (line.record.sourceId) linesBySourceId.set(line.record.sourceId, line.record);
     tickerActive = line.record;
     root.replaceChildren(line.node);
+    keepBoxFrame();
+    updateNewestMarker(line.record);
+    remeasureTickerWidth(line.record);
   }
 
   function updateTickerDuration(line: RenderedLine): void {
@@ -430,6 +573,7 @@ export function createChatRenderer(options: ChatRendererOptions): ChatRenderer {
       line.sourceRoom,
       line.channelMarker,
       root.ownerDocument,
+      line.node,
     );
     updateTickerDuration(line);
   }
@@ -520,6 +664,7 @@ export function createChatRenderer(options: ChatRendererOptions): ChatRenderer {
     linesBySourceId.clear();
     heightPrunedLines.clear();
     tickerActive = undefined;
+    newestLine = undefined;
     pending = [];
     tickerQueue.clear();
     if (nextLayout === "ticker") {
@@ -602,8 +747,10 @@ export function createChatRenderer(options: ChatRendererOptions): ChatRenderer {
     const visibleRows = [...lines].filter((line) => line.node.parentNode === root && !heightPrunedLines.has(line));
     const measured = visibleRows.map((line) => {
       const bounds = line.node.getBoundingClientRect();
-      const margin = Number.parseFloat(view?.getComputedStyle(line.node).marginBlockEnd ?? "") || 0;
-      return { line, height: Math.max(0, bounds.height + margin) };
+      const computed = view?.getComputedStyle(line.node);
+      const marginStart = Number.parseFloat(computed?.marginBlockStart ?? "") || 0;
+      const marginEnd = Number.parseFloat(computed?.marginBlockEnd ?? "") || 0;
+      return { line, height: Math.max(0, bounds.height + Math.max(0, marginStart) + Math.max(0, marginEnd)) };
     });
     const insertionOrder = new Map([...lines].map((line, index) => [line, index]));
     const newestFirst = [...measured].sort((left, right) =>
@@ -806,15 +953,23 @@ export function createChatRenderer(options: ChatRendererOptions): ChatRenderer {
     tickerQueue.clear();
     tickerActive = undefined;
     reactionEffects.clear();
+    clearingLines = true;
     for (const line of [...lines]) removeLine(line);
+    clearingLines = false;
+    newestLine = undefined;
+    updateNewestMarker();
     root.replaceChildren();
+    keepBoxFrame();
     linesByAlias.clear();
     linesBySourceId.clear();
   };
 
   const view = root.ownerDocument.defaultView;
   const ResizeObserverClass = view?.ResizeObserver;
-  const resizeObserver = ResizeObserverClass ? new ResizeObserverClass(() => pruneToHeight()) : undefined;
+  const resizeObserver = ResizeObserverClass ? new ResizeObserverClass(() => {
+    syncChatWidth();
+    pruneToHeight();
+  }) : undefined;
   resizeObserver?.observe(root);
 
   applyTheme();
@@ -864,8 +1019,15 @@ export function createChatRenderer(options: ChatRendererOptions): ChatRenderer {
     clear,
     dispose() {
       disposed = true;
+      fontSet?.removeEventListener("loadingdone", scheduleFontRefresh);
+      if (fontRefreshScheduled && fontRefreshHandle !== undefined) cancel(fontRefreshHandle);
+      fontRefreshScheduled = false;
+      fontRefreshHandle = undefined;
       resizeObserver?.disconnect();
       clear();
+      root.style.removeProperty("--t-chat-width");
+      boxFrame?.remove();
+      boxFrame = undefined;
       reactionEffects.dispose();
       unsubscribeEmotes?.();
       unsubscribePaints?.();
@@ -893,7 +1055,7 @@ export function createChatRenderer(options: ChatRendererOptions): ChatRenderer {
     if (highlighted) row.classList.add("chat-highlighted");
     if (gigantified) row.classList.add("chat-gigantified");
     applyLineThemeClasses(row, config);
-    row.style.setProperty("font-family", "var(--t-font-family)");
+    row.style.setProperty("font-family", "var(--t-box-font, var(--t-font-family))");
     row.style.setProperty("font-size", "var(--t-font-size)");
     row.style.setProperty("font-weight", "var(--t-font-weight)");
     row.style.setProperty("gap", "var(--t-spacing)");
@@ -906,6 +1068,7 @@ export function createChatRenderer(options: ChatRendererOptions): ChatRenderer {
       row.style.setProperty("background-color", "var(--t-highlight-background-color)");
       row.style.setProperty("color", "var(--t-highlight-text-color)");
     }
+    applyBoxLineStyle(row, event, config);
     const name = document.createElement("span");
     name.setAttribute("class", "chat-name");
     name.classList.toggle("chat-sr-only", config.hideNames);
@@ -916,7 +1079,8 @@ export function createChatRenderer(options: ChatRendererOptions): ChatRenderer {
     const userId = event.tags["user-id"] ?? "";
     const sample = event.tags["chatwerk-sample"] === "1";
     const paint = config.showPaints && !providerSettingsDeferred ? options.paints?.resolve(userId, sample) : undefined;
-    applyNamePaint(name, paint, color);
+    applyLineNamePaint(name, row, event, config, paint, color);
+    applyBoxLineAccent(row, config, event, color);
     const pronouns = document.createElement("span");
     pronouns.setAttribute("class", "chat-pronouns");
     const message = document.createElement("span");
@@ -976,13 +1140,54 @@ export function createChatRenderer(options: ChatRendererOptions): ChatRenderer {
       removalTimer: undefined,
     };
     applySourceRoomStyle(record);
-    record.tickerWidth = measureTickerWidth(event, config, parts, displayName, badges, sourceRoom, channelMarker, document);
+    record.tickerWidth = measureTickerWidth(event, config, parts, displayName, badges, sourceRoom, channelMarker, document, row);
     if (!sample && config.showPronouns && !config.hideNames && options.pronouns && event.userLogin) {
       void options.pronouns.lookup(event.userLogin).then((value) => {
         if (value && lines.has(record) && !theme.hideNames) pronouns.textContent = ` (${value})`;
       });
     }
     return { node: row, record };
+  }
+
+  function updateNewestMarker(candidate?: RenderedLine): void {
+    if (clearingLines) return;
+    const syncFrameFigure = (): void => {
+      if (!boxFrame?.dataset.boxFigureVisibility) return;
+      boxFrame.dataset.boxFigureVisible = String(
+        boxFrame.dataset.boxFigureVisibility === "all" || Boolean(newestLine),
+      );
+    };
+    const style = theme.boxStyle === "none" ? undefined : BOX_STYLE_REGISTRY[theme.boxStyle];
+    if (theme.boxStyle !== "terminal" && style?.figure?.visibility !== "newest") {
+      newestLine?.node.classList.remove("chat-line-newest");
+      newestLine = undefined;
+      syncFrameFigure();
+      return;
+    }
+    if (candidate) {
+      if (newestLine && candidate.receivedAt < newestLine.receivedAt) {
+        syncFrameFigure();
+        return;
+      }
+      if (candidate === newestLine) {
+        syncFrameFigure();
+        return;
+      }
+      newestLine?.node.classList.remove("chat-line-newest");
+      newestLine = candidate;
+      newestLine.node.classList.add("chat-line-newest");
+      syncFrameFigure();
+      return;
+    }
+    if (newestLine) {
+      syncFrameFigure();
+      return;
+    }
+    for (const line of lines) {
+      if (!newestLine || line.receivedAt >= newestLine.receivedAt) newestLine = line;
+    }
+    newestLine?.node.classList.add("chat-line-newest");
+    syncFrameFigure();
   }
 
   function refreshBadges(userId?: string): void {
@@ -1051,7 +1256,9 @@ export function createChatRenderer(options: ChatRendererOptions): ChatRenderer {
     const paint = theme.showPaints && !providerSettingsDeferred
       ? options.paints?.resolve(line.userId ?? "", line.event.tags["chatwerk-sample"] === "1")
       : undefined;
-    applyNamePaint(name, paint, nameColorFor(line.event, theme, isHighlighted(lineNode)));
+    const color = nameColorFor(line.event, theme, isHighlighted(lineNode));
+    applyLineNamePaint(name, lineNode, line.event, theme, paint, color);
+    applyBoxLineStyle(lineNode, line.event, theme);
   }
 
   function updateChannelMarker(line: RenderedLine): void {
@@ -1068,11 +1275,14 @@ export function createChatRenderer(options: ChatRendererOptions): ChatRenderer {
     sourceRoom: HTMLElement,
     channelMarker: HTMLElement,
     document: Document,
+    lineNode?: HTMLElement,
   ): number {
     const canvas = document.createElement("canvas");
     const Context = document.defaultView?.CanvasRenderingContext2D;
     const context = Context ? canvas.getContext("2d") : null;
-    if (context) context.font = `${config.fontWeight} ${config.fontSize}px "${config.fontFamily}"`;
+    const boxStyle = config.boxStyle === "none" ? undefined : BOX_STYLE_REGISTRY[config.boxStyle];
+    const activeFont = config.boxStyleFont && boxStyle && boxStyle.font !== "inherit" ? boxStyle.font : config.fontFamily;
+    if (context) context.font = `${config.fontWeight} ${config.fontSize}px "${activeFont}"`;
     const measure = (value: string): number => context
       ? context.measureText(value).width
       : [...value].length * config.fontSize * 0.56;
@@ -1101,7 +1311,20 @@ export function createChatRenderer(options: ChatRendererOptions): ChatRenderer {
     }
     if (!channelMarker.hidden) visibleWidths.push(measure(channelMarker.textContent ?? ""));
     if (config.showPronouns && !config.hideNames && event.userLogin) visibleWidths.push(measure(` (${event.userLogin})`));
-    return Math.ceil(visibleWidths.reduce((sum, width) => sum + width, 0) + Math.max(0, visibleWidths.length - 1) * config.spacing);
+    const measuredBox = config.boxScope === "chat"
+      ? root.querySelector<HTMLElement>(".chat-box-frame") ?? lineNode
+      : lineNode;
+    const computed = measuredBox && document.defaultView?.getComputedStyle(measuredBox);
+    const boxInsets = boxStyle && computed
+      ? [computed.paddingLeft, computed.paddingRight, computed.borderLeftWidth, computed.borderRightWidth]
+        .reduce((sum, value) => sum + (Number.parseFloat(value) || 0), 0)
+      : 0;
+    const rootStyle = boxStyle && config.boxScope === "chat" ? document.defaultView?.getComputedStyle(root) : undefined;
+    const contentInsets = rootStyle
+      ? [rootStyle.paddingLeft, rootStyle.paddingRight].reduce((sum, value) => sum + (Number.parseFloat(value) || 0), 0)
+      : 0;
+    return Math.ceil(visibleWidths.reduce((sum, width) => sum + width, 0) +
+      Math.max(0, visibleWidths.length - 1) * config.spacing + boxInsets + contentInsets);
   }
 
   function refreshPaints(userId?: string): void {
@@ -1109,7 +1332,11 @@ export function createChatRenderer(options: ChatRendererOptions): ChatRenderer {
     for (const line of lines) {
       if (userId && line.userId !== userId) continue;
       const name = line.node.querySelector<HTMLElement>(".chat-name");
-      if (name) applyNamePaint(name, options.paints?.resolve(line.userId ?? "", line.event.tags["chatwerk-sample"] === "1"), nameColorFor(line.event, theme, isHighlighted(line.node)));
+      if (name) {
+        const paint = options.paints?.resolve(line.userId ?? "", line.event.tags["chatwerk-sample"] === "1");
+        const color = nameColorFor(line.event, theme, isHighlighted(line.node));
+        applyLineNamePaint(name, line.node, line.event, theme, paint, color);
+      }
     }
   }
 }
@@ -1319,13 +1546,84 @@ function applyNamePaint(name: HTMLElement, paint: PaintStyle | undefined, fallba
   if (paint.filter) name.style.setProperty("filter", paint.filter);
 }
 
+function applyLineNamePaint(
+  name: HTMLElement,
+  row: HTMLElement,
+  event: CommonMessage,
+  theme: ThemeConfig,
+  paint: PaintStyle | undefined,
+  fallbackColor: string,
+): void {
+  const style = theme.boxStyle === "none" ? undefined : BOX_STYLE_REGISTRY[theme.boxStyle];
+  const usePaint = style
+    ? Boolean(paint && !isHighlighted(row) && (style.id === "custom" || style.tone !== "light"))
+    : Boolean(paint);
+  applyNamePaint(name, usePaint ? paint : undefined, fallbackColor);
+  if (theme.boxStyle === "terminal" && !usePaint && !isHighlighted(row)) {
+    const accent = effectiveBoxAccentForEvent(event, theme);
+    name.style.setProperty("color", ensureReadableNameColor(
+      computeBoxAccentShades(accent).bright,
+      boxNameSurface(theme, false),
+    ));
+  }
+}
+
 function nameColorFor(event: CommonMessage, theme: ThemeConfig, highlighted = false): string {
-  if (theme.nameColorMode !== "tag") return theme.textColor;
-  if (theme.readableNames) {
+  const style = theme.boxStyle === "none" ? undefined : BOX_STYLE_REGISTRY[theme.boxStyle];
+  if (style?.id === "fenster" && !highlighted && hasActiveBoxNamePlate(theme, style) && effectiveBoxAccentSource(theme) === "fixed") {
+    return computeBoxAccentShades(theme.boxAccentColor).ink;
+  }
+  const surface = style ? boxNameSurface(theme, highlighted) : readableNameBackground(theme, highlighted);
+  if (theme.nameColorMode !== "tag") {
+    return style ? ensureReadableNameColor(theme.textColor, surface) : theme.textColor;
+  }
+  if (theme.readableNames || style) {
     const color = isValidColor(event.color) ? event.color : theme.textColor;
-    return ensureReadableNameColor(color, readableNameBackground(theme, highlighted));
+    return ensureReadableNameColor(color, surface);
   }
   return isValidColor(event.color) ? ensureTagColorContrast(event.color, theme) : theme.textColor;
+}
+
+function hasActiveBoxNamePlate(theme: ThemeConfig, style: BoxStyleDefinition): boolean {
+  return theme.boxScope !== "chat" && theme.lineOrder === "name-first" && !theme.hideNames && theme.layout === "stack" &&
+    (theme.boxStyle === "custom" ? theme.boxNamePlate : style.namePlate);
+}
+
+function effectiveBoxAccentSource(theme: ThemeConfig): ThemeConfig["boxAccentSource"] {
+  return theme.boxScope === "chat" ? "fixed" : theme.boxAccentSource;
+}
+
+function effectiveBoxAccentForEvent(event: CommonMessage, theme: ThemeConfig): string {
+  return effectiveBoxAccentSource(theme) === "name" && isValidColor(event.color)
+    ? event.color
+    : theme.boxAccentColor;
+}
+
+function boxNameSurface(theme: ThemeConfig, highlighted: boolean): string {
+  if (highlighted) return theme.highlightBackgroundColor;
+  if (theme.boxStyle === "custom") return readableNameBackground(theme, false);
+  const style = theme.boxStyle === "none" ? undefined : BOX_STYLE_REGISTRY[theme.boxStyle];
+  if (!style) return readableNameBackground(theme, false);
+  if (!hasActiveBoxNamePlate(theme, style)) return style.surface;
+  if (style.id === "fenster") return effectiveBoxAccentSource(theme) === "name" ? "#354148" : computeBoxAccentShades(theme.boxAccentColor).mid;
+  if (style.id === "stick") return "#fff7ea";
+  return style.surface;
+}
+
+function boxTextSurface(theme: ThemeConfig, highlighted: boolean): string {
+  if (highlighted) return theme.highlightBackgroundColor;
+  return theme.boxStyle === "custom" ? readableNameBackground(theme, false) : BOX_STYLE_REGISTRY[theme.boxStyle].surface;
+}
+
+function boxMessageColor(event: CommonMessage, theme: ThemeConfig, style: BoxStyleDefinition): string {
+  const surface = boxTextSurface(theme, false);
+  if (style.id === "terminal") {
+    const accent = effectiveBoxAccentForEvent(event, theme);
+    return ensureReadableNameColor(computeBoxAccentShades(accent).bright, surface);
+  }
+  return style.id === "custom"
+    ? ensureReadableNameColor(theme.textColor, surface)
+    : boxStyleTextColor(theme.textColor, surface, style.tone);
 }
 
 function readableNameBackground(theme: ThemeConfig, highlighted: boolean): string {
@@ -1339,12 +1637,164 @@ function readableNameBackground(theme: ThemeConfig, highlighted: boolean): strin
   return theme.backgroundColor;
 }
 
+const BOX_ACCENT_PROPERTIES: ReadonlyArray<readonly [`--t-${string}`, keyof BoxAccentShades]> = [
+  ["--t-box-accent-bright", "bright"],
+  ["--t-box-accent-mid", "mid"],
+  ["--t-box-accent-dark", "dark"],
+  ["--t-box-accent-translucent", "translucent"],
+  ["--t-box-accent-ink", "ink"],
+];
+
+const BOX_LINE_PROPERTIES = [
+  "--t-box-font", "--t-box-border-width", "--t-box-radius", "--t-box-padding", "--t-box-surface", "--t-box-figure-image", "--t-text-shadow",
+  ...BOX_ACCENT_PROPERTIES.map(([property]) => property),
+] as const;
+
+function applyRootBoxAccent(root: HTMLElement, theme: ThemeConfig): void {
+  const shades = theme.boxStyle !== "none" && effectiveBoxAccentSource(theme) === "fixed"
+    ? computeBoxAccentShades(theme.boxAccentColor)
+    : undefined;
+  if (!shades) {
+    for (const [property] of BOX_ACCENT_PROPERTIES) root.style.removeProperty(property);
+    return;
+  }
+  for (const [property, shade] of BOX_ACCENT_PROPERTIES) root.style.setProperty(property, shades[shade]);
+}
+
+function applyBoxLineStyle(row: HTMLElement, event: CommonMessage, theme: ThemeConfig): void {
+  const style: BoxStyleDefinition | undefined = theme.boxStyle === "none" ? undefined : BOX_STYLE_REGISTRY[theme.boxStyle];
+  if (theme.boxScope === "chat" && style) {
+    for (const key of [
+      "boxStyle", "boxTone", "boxWidth", "boxStyleFont", "boxAccentSource", "boxCorners", "boxGlow",
+      "boxFigureAnchor", "boxFigureVisibility",
+    ] as const) delete row.dataset[key];
+    row.dataset.boxChatStyle = style.id;
+    row.classList.remove("chat-box-name-plate");
+    for (const property of BOX_LINE_PROPERTIES) row.style.removeProperty(property);
+    const highlighted = isHighlighted(row);
+    if (!highlighted) {
+      row.style.setProperty("color", boxMessageColor(event, theme, style));
+      row.style.removeProperty("background-color");
+    } else {
+      row.style.setProperty("background-color", "var(--t-highlight-background-color)");
+    }
+    if (style.id === "custom") {
+      row.style.removeProperty("--t-text-shadow");
+      row.style.removeProperty("text-shadow");
+      row.style.setProperty("-webkit-text-stroke-width", "var(--t-outline)");
+      row.style.setProperty("-webkit-text-stroke-color", "var(--t-outline-color)");
+    } else {
+      row.style.setProperty("--t-text-shadow", "none");
+      row.style.removeProperty("text-shadow");
+      row.style.setProperty("-webkit-text-stroke-width", "0px");
+      row.style.setProperty("-webkit-text-stroke-color", "transparent");
+    }
+    applyBoxLineAccent(row, theme, event, nameColorFor(event, theme, highlighted));
+    return;
+  }
+  if (!style) {
+    for (const key of [
+      "boxStyle", "boxTone", "boxWidth", "boxStyleFont", "boxAccentSource", "boxCorners", "boxGlow",
+      "boxFigureAnchor", "boxFigureVisibility", "boxChatStyle",
+    ] as const) {
+      delete row.dataset[key];
+    }
+    row.classList.remove("chat-box-name-plate");
+    for (const property of BOX_LINE_PROPERTIES) row.style.removeProperty(property);
+    if (!isHighlighted(row)) row.style.removeProperty("color");
+    row.style.removeProperty("text-shadow");
+    row.style.setProperty("-webkit-text-stroke-width", "var(--t-outline)");
+    row.style.setProperty("-webkit-text-stroke-color", "var(--t-outline-color)");
+    row.style.setProperty("background-color", isHighlighted(row)
+      ? "var(--t-highlight-background-color)"
+      : "var(--t-row-background)");
+    return;
+  }
+
+  row.dataset.boxStyle = style.id;
+  delete row.dataset.boxChatStyle;
+  row.dataset.boxTone = style.tone;
+  row.dataset.boxAccentSource = effectiveBoxAccentSource(theme);
+  row.dataset.boxWidth = theme.boxWidth;
+  row.dataset.boxStyleFont = String(theme.boxStyleFont);
+  const highlighted = isHighlighted(row);
+  if (theme.boxStyle === "custom") {
+    row.style.setProperty("--t-box-surface", highlighted ? "var(--t-highlight-background-color)" : "var(--t-row-background)");
+    row.style.setProperty("background-color", highlighted ? "var(--t-highlight-background-color)" : "var(--t-row-background)");
+  } else {
+    row.style.removeProperty("--t-box-surface");
+    if (highlighted) row.style.setProperty("background-color", theme.boxStyle === "neon" ? "transparent" : "var(--t-highlight-background-color)");
+    else row.style.removeProperty("background-color");
+  }
+  if (!highlighted) {
+    row.style.setProperty("color", boxMessageColor(event, theme, style));
+  }
+  if (style.id === "custom") {
+    row.style.removeProperty("--t-text-shadow");
+    row.style.removeProperty("text-shadow");
+    row.style.setProperty("-webkit-text-stroke-width", "var(--t-outline)");
+    row.style.setProperty("-webkit-text-stroke-color", "var(--t-outline-color)");
+  } else {
+    row.style.setProperty("--t-text-shadow", "none");
+    row.style.removeProperty("text-shadow");
+    row.style.setProperty("-webkit-text-stroke-width", "0px");
+    row.style.setProperty("-webkit-text-stroke-color", "transparent");
+  }
+
+  if (theme.boxStyle === "custom") {
+    row.dataset.boxCorners = theme.boxCorners;
+    row.dataset.boxGlow = String(theme.boxGlow);
+    row.style.setProperty("--t-box-border-width", `${theme.boxBorderWidth}px`);
+    row.style.setProperty("--t-box-radius", `${theme.boxRadius}px`);
+    row.style.setProperty("--t-box-padding", `${theme.boxPadding}px`);
+  } else {
+    delete row.dataset.boxCorners;
+    delete row.dataset.boxGlow;
+    row.style.removeProperty("--t-box-border-width");
+    row.style.removeProperty("--t-box-radius");
+    row.style.removeProperty("--t-box-padding");
+  }
+
+  if (theme.boxStyleFont && style.font !== "inherit") {
+    row.style.setProperty("--t-box-font", `"${style.font}", sans-serif`);
+  } else {
+    row.style.removeProperty("--t-box-font");
+  }
+
+  if (style.figure) {
+    row.dataset.boxFigureAnchor = style.figure.anchor;
+    row.dataset.boxFigureVisibility = style.figure.visibility;
+    row.style.setProperty("--t-box-figure-image", `url("${style.figure.asset}")`);
+  } else {
+    delete row.dataset.boxFigureAnchor;
+    delete row.dataset.boxFigureVisibility;
+    row.style.removeProperty("--t-box-figure-image");
+  }
+  applyBoxLineAccent(row, theme, event, nameColorFor(event, theme, isHighlighted(row)));
+}
+
+function applyBoxLineAccent(row: HTMLElement, theme: ThemeConfig, event: CommonMessage, nameColor: string): void {
+  const accent = theme.boxStyle === "terminal"
+    ? effectiveBoxAccentForEvent(event, theme)
+    : isValidColor(nameColor) ? nameColor : theme.textColor;
+  const shades = theme.boxStyle !== "none" && effectiveBoxAccentSource(theme) === "name"
+    ? computeBoxAccentShades(accent)
+    : undefined;
+  for (const [property, shade] of BOX_ACCENT_PROPERTIES) {
+    if (shades) row.style.setProperty(property, shades[shade]);
+    else row.style.removeProperty(property);
+  }
+}
+
 function applyLineThemeClasses(row: HTMLElement, theme: ThemeConfig): void {
   row.classList.toggle("chat-name-own-line", theme.layout === "stack" && theme.nameOnOwnLine);
   row.classList.toggle("chat-small-caps", theme.smallCaps);
   row.classList.toggle("chat-hide-names", theme.hideNames);
   row.classList.toggle("chat-readable-names", theme.readableNames && theme.nameColorMode === "tag");
   row.querySelector<HTMLElement>(".chat-name")?.classList.toggle("chat-sr-only", theme.hideNames);
+  const style = theme.boxStyle === "none" ? undefined : BOX_STYLE_REGISTRY[theme.boxStyle];
+  const namePlate = style && hasActiveBoxNamePlate(theme, style);
+  row.classList.toggle("chat-box-name-plate", Boolean(namePlate));
 }
 
 function isHighlighted(row: HTMLElement): boolean {

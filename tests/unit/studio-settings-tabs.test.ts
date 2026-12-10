@@ -19,4 +19,9 @@ describe("studio settings tabs", () => {
   it("keeps the reaction tab available in the test build override", () => {
     expect(SETTINGS_TABS.map((tab) => tab.id)).toContain("reactions");
   });
+
+  it("assigns the Boxes theme group to its own Studio tab", () => {
+    expect(SETTINGS_TABS.map((tab) => tab.id)).toContain("boxes");
+    expect(settingsTabsFor(FILE_FEATURES).find((tab) => tab.id === "boxes")?.groups).toEqual(["Boxes"]);
+  });
 });

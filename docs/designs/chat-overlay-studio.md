@@ -110,6 +110,8 @@ Abgelehnt wegen ungeklärter Lizenz, Einzelentwickler und Auslegung auf eine lok
 
 Theme ist versioniertes JSON aus festen Werten, die der Renderer als CSS-Variablen setzt. Eigenes CSS liegt getrennt am Overlay. Der Galerie-Export kopiert nur die Theme-Werte, nie das eigene CSS oder die Twitch-ID.
 
+Nachrichtenboxen sind additive Theme-Werte in Schema v1. `boxScope` legt fest, ob der Stil jede Nachricht oder den gesamten Chat als festen Rahmen umgibt. Im Chat-Modus bleiben Nachrichtenzeilen frei, während der Rahmen samt Oberfläche und Dekoration auch ohne Nachrichten sichtbar bleibt. Der Stil-Registry in `src/shared/box-styles.ts` beschreibt Oberfläche, Kategorie, Schrift und Namensschild; `none` erhält das bisherige Rendering. Das Studio zeigt dieselben Renderer-Stile unter „Boxen“. `custom` verwendet den einstellbaren Baukasten, Akzentfarben können fest sein oder der Chatterfarbe folgen. Neue Stile ergänzen den Registry-Eintrag, den CSS-Block und bei Bedarf ein öffentliches Asset.
+
 Probebühne: Die Studio-Vorschau spielt lokal generierte Szenarien ab ("Quiet chat", "Message flood", "Raid", "Sub", "Bits") und den eigenen Live-Chat. Es wird nichts vom Chat serverseitig gespeichert.
 
 ### Pflichtumfang des Renderers

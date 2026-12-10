@@ -1,3 +1,5 @@
+import { isBoxStyleId, type BoxStyleId } from "./box-styles";
+
 export const SCHEMA_VERSION = 1;
 export const LEGIBILITY_MINIMUM_RATIO = 4.5;
 export const LEGIBILITY_OUTLINE_OPACITY_THRESHOLD = 0.35;
@@ -8,6 +10,7 @@ export const THEME_UI_GROUPS = [
   "Panel",
   "Layout",
   "Messages",
+  "Boxes",
   "Emotes & Effects",
   "Reactions",
   "Channels",
@@ -30,6 +33,10 @@ export type NameColorMode = "tag" | "text";
 export type LineOrder = "name-first" | "message-first";
 export type Motion = "fade" | "none";
 export type MessageLayout = "stack" | "ticker";
+export type BoxAccentSource = "fixed" | "name";
+export type BoxWidth = "fit" | "full";
+export type BoxScope = "message" | "chat";
+export type BoxCorners = "round" | "cut";
 export type SharedChatLabel = "text" | "pill" | "avatar" | "avatar-pill" | "hidden";
 export type ChannelLogin = string;
 export const DEFAULT_BOT_NAMES = [
@@ -113,6 +120,33 @@ export const THEME_FIELDS = {
   panelPadding: field(8, numberIn(0, 32, 1), (value) => `${value}px`,
     { group: "Panel", order: 7, label: "Panel padding", control: "range" },
     { min: 0, max: 32, step: 1, unit: "px" }),
+  boxStyle: field<BoxStyleId>("none", isBoxStyleId, (value) => value,
+    { group: "Boxes", order: 1, label: "Message box", control: "select" }),
+  boxScope: field<BoxScope>("message", (value): value is BoxScope => value === "message" || value === "chat",
+    (value) => value, { group: "Boxes", order: 0, label: "Box scope", control: "segmented" }),
+  boxAccentColor: field("#35c8ff", isValidColor, (value) => value,
+    { group: "Boxes", order: 2, label: "Box accent", control: "color" }),
+  boxAccentSource: field<BoxAccentSource>("fixed", (value): value is BoxAccentSource => value === "fixed" || value === "name",
+    (value) => value, { group: "Boxes", order: 3, label: "Accent source", control: "segmented" }),
+  boxWidth: field<BoxWidth>("fit", (value): value is BoxWidth => value === "fit" || value === "full",
+    (value) => value, { group: "Boxes", order: 4, label: "Box width", control: "segmented" }),
+  boxStyleFont: field(true, (value): value is boolean => typeof value === "boolean", (value) => String(value),
+    { group: "Boxes", order: 5, label: "Style font", control: "toggle" }),
+  boxBorderWidth: field(2, numberIn(0, 8, 1), (value) => `${value}px`,
+    { group: "Boxes", order: 6, label: "Box border width", control: "range" },
+    { min: 0, max: 8, step: 1, unit: "px" }),
+  boxRadius: field(8, numberIn(0, 32, 1), (value) => `${value}px`,
+    { group: "Boxes", order: 7, label: "Box corner radius", control: "range" },
+    { min: 0, max: 32, step: 1, unit: "px" }),
+  boxCorners: field<BoxCorners>("round", (value): value is BoxCorners => value === "round" || value === "cut",
+    (value) => value, { group: "Boxes", order: 8, label: "Box corners", control: "segmented" }),
+  boxGlow: field(false, (value): value is boolean => typeof value === "boolean", (value) => String(value),
+    { group: "Boxes", order: 9, label: "Box glow", control: "toggle" }),
+  boxPadding: field(8, numberIn(0, 24, 1), (value) => `${value}px`,
+    { group: "Boxes", order: 10, label: "Box padding", control: "range" },
+    { min: 0, max: 24, step: 1, unit: "px" }),
+  boxNamePlate: field(true, (value): value is boolean => typeof value === "boolean", (value) => String(value),
+    { group: "Boxes", order: 11, label: "Name plate", control: "toggle" }),
   spacing: field(8, numberIn(0, 32, 1), (value) => `${value}px`,
     { group: "Layout", order: 1, label: "Message spacing", control: "range" },
     { min: 0, max: 32, step: 1, unit: "px" }),
@@ -259,6 +293,18 @@ export const DEFAULTS: ThemeConfig = {
   panelBorderColor: "#ffffff",
   panelRadius: 8,
   panelPadding: 8,
+  boxStyle: "none",
+  boxScope: "message",
+  boxAccentColor: "#35c8ff",
+  boxAccentSource: "fixed",
+  boxWidth: "fit",
+  boxStyleFont: true,
+  boxBorderWidth: 2,
+  boxRadius: 8,
+  boxCorners: "round",
+  boxGlow: false,
+  boxPadding: 8,
+  boxNamePlate: true,
   spacing: 8,
   lineOrder: "name-first",
   layout: "stack",
@@ -332,7 +378,10 @@ export function validateTheme(input: unknown): ThemeConfig {
     if (!(key in input)) continue;
     const definition = THEME_FIELDS[key] as ThemeField<ThemeValues[typeof key]>;
     const value = input[key];
-    if (!definition.validate(value)) throw new ThemeValidationError(key, "value is outside its schema");
+    if (!definition.validate(value)) {
+      if (key === "boxStyle" && typeof value === "string") continue;
+      throw new ThemeValidationError(key, "value is outside its schema");
+    }
     (result as unknown as Record<string, unknown>)[key] = value;
   }
   return result;
@@ -355,7 +404,8 @@ export function cssVariableName(fieldName: ThemeFieldName): `--t-${string}` {
 }
 
 export function themeCssVariables(theme: ThemeConfig): Record<`--t-${string}`, string> {
-  const entries = (Object.keys(THEME_FIELDS) as ThemeFieldName[]).filter((key) => !PRIVATE_THEME_FIELDS.has(key)).map((key) => {
+  const entries = (Object.keys(THEME_FIELDS) as ThemeFieldName[])
+    .filter((key) => !PRIVATE_THEME_FIELDS.has(key) && !BOX_THEME_FIELDS.has(key)).map((key) => {
     const definition = THEME_FIELDS[key] as ThemeField<ThemeValues[typeof key]>;
     return [cssVariableName(key), definition.toCssValue(theme[key])] as const;
   });
@@ -364,6 +414,11 @@ export function themeCssVariables(theme: ThemeConfig): Record<`--t-${string}`, s
 
 const PRIVATE_THEME_FIELDS = new Set<ThemeFieldName>([
   "channels", "hideNumbers", "filterWords", "filterPrefixes", "hideBots", "showSharedChat", "botNames",
+]);
+
+const BOX_THEME_FIELDS = new Set<ThemeFieldName>([
+  "boxStyle", "boxScope", "boxAccentColor", "boxAccentSource", "boxWidth", "boxStyleFont", "boxBorderWidth",
+  "boxRadius", "boxCorners", "boxGlow", "boxPadding", "boxNamePlate",
 ]);
 
 /** Shareable appearance keys for gallery looks; overlay-local routing and filtering never cross this boundary. */

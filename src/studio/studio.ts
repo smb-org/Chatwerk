@@ -1,4 +1,5 @@
 import "./studio.css";
+import "../renderer/box-styles.css";
 import {
   DEFAULTS,
   FONT_FAMILIES,
@@ -21,6 +22,7 @@ import { applyTranslations } from "./i18n-dom";
 import { countOutdatedOutputs } from "./build-status";
 import { initialLoadRetryDelayMs } from "./retry";
 import { isSettingsFieldEnabled, isSettingsRehearsalEnabled, SETTINGS_TABS, type SettingsTabId } from "./settings-tabs";
+import { createBoxSettingsPanel, syncBoxSettingsPanel } from "./box-page";
 import {
   calculatePreviewCanvasGeometry,
   clampPreviewPosition,
@@ -513,6 +515,17 @@ function renderThemeControls(): void {
     panel.setAttribute("aria-labelledby", tabButton.id);
     panel.dataset.groups = tab.groups.join(",");
     panel.hidden = tab.id !== selectedSettingsTab;
+
+    if (tab.id === "boxes") {
+      panel.appendChild(createBoxSettingsPanel({
+        document,
+        language,
+        getTheme: () => theme,
+        setThemeField,
+      }));
+      controlsRoot.appendChild(panel);
+      continue;
+    }
 
     for (const group of THEME_UI_GROUPS) {
       if (!(tab.groups as readonly ThemeUiGroup[]).includes(group)) continue;
@@ -1160,6 +1173,8 @@ function setThemeField<K extends ThemeFieldName>(name: K, value: ThemeValues[K])
     return false;
   }
   syncControlAvailability();
+  const boxPanel = controlsRoot.querySelector<HTMLElement>("#settings-tabpanel-boxes .box-settings");
+  if (boxPanel) syncBoxSettingsPanel(boxPanel, language, theme);
   pendingPatch = { ...pendingPatch, [name]: value };
   clearUndoOffer();
   lastEditAt = Date.now();
@@ -1318,6 +1333,8 @@ function syncControls(previousChannels: string[]): void {
   if (!sameChannels(previousChannels, theme.channels)) refreshChannelsEditor();
   updateChannelHeader();
   syncControlAvailability();
+  const boxPanel = controlsRoot.querySelector<HTMLElement>("#settings-tabpanel-boxes .box-settings");
+  if (boxPanel) syncBoxSettingsPanel(boxPanel, language, theme);
 }
 
 function syncControlAvailability(): void {
@@ -1435,14 +1452,16 @@ function updateWarning(): void {
   if (signedOut) { key = "warningSignedOut"; kind = "error"; }
   else if (updateRequired) key = "warningUpdateRequired";
   else {
-    try {
-      const estimate = estimateTextLegibility(theme.textColor, theme.backgroundColor, theme.backgroundOpacity, LEGIBILITY_MINIMUM_RATIO);
-      if (!estimate.meetsOnBoth) key = "warningUnreadable";
-      else if (fontFallback) key = "warningFontFallback";
-      else if (connectionLost) key = "connectionLost";
-    } catch {
-      key = "warningUnreadable";
+    if (theme.boxStyle === "none" || theme.boxStyle === "custom" || theme.boxStyle === "hologramm") {
+      try {
+        const estimate = estimateTextLegibility(theme.textColor, theme.backgroundColor, theme.backgroundOpacity, LEGIBILITY_MINIMUM_RATIO);
+        if (!estimate.meetsOnBoth) key = "warningUnreadable";
+      } catch {
+        key = "warningUnreadable";
+      }
     }
+    if (!key && fontFallback) key = "warningFontFallback";
+    else if (!key && connectionLost) key = "connectionLost";
   }
   warningRow.textContent = key ? translate(language, key) : "";
   warningRow.classList.toggle("is-visible", Boolean(key));

@@ -5,6 +5,7 @@ const ALL_SETTINGS_TABS = [
   { id: "appearance", groups: ["Text", "Colors", "Panel"] },
   { id: "layout", groups: ["Layout"] },
   { id: "messages", groups: ["Messages"] },
+  { id: "boxes", groups: ["Boxes"] },
   { id: "emotes-effects", groups: ["Emotes & Effects"] },
   { id: "reactions", groups: ["Reactions"] },
   { id: "filters", groups: ["Filters"] },

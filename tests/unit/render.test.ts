@@ -6,6 +6,7 @@ import { parseIrcLine } from "../../src/renderer/irc-parse";
 import { createEmoteLookup, type EmoteAsset } from "../../src/renderer/emotes";
 import { createBadgeLookup } from "../../src/renderer/badges";
 import { buildPaintStyle, createPaintLookup } from "../../src/renderer/paints";
+import { BOX_STYLE_IDS, BOX_STYLE_REGISTRY, type BoxStyleDefinition, type BoxStyleId } from "../../src/shared/box-styles";
 
 const dom = new JSDOM("<!doctype html><main id='chat'></main>");
 const root = dom.window.document.querySelector("main") as HTMLElement;
@@ -26,7 +27,38 @@ function rect(top: number, height: number, width: number): DOMRect {
   };
 }
 
+function cssRgbToHex(color: string): string {
+  const channels = color.match(/^rgb\((\d+),\s*(\d+),\s*(\d+)\)$/u);
+  if (!channels) throw new Error(`Expected a rendered RGB color, got ${color || "empty"}`);
+  return `#${channels.slice(1).map((channel) => Number(channel).toString(16).padStart(2, "0")).join("")}`;
+}
+
+function contrastRatio(foreground: string, background: string): number {
+  const luminance = (color: string): number => {
+    const channels = color.match(/^#([0-9a-f]{6})$/iu)?.[1];
+    if (!channels) throw new Error(`Expected a six-digit color, got ${color}`);
+    const rgb = [0, 2, 4].map((offset) => Number.parseInt(channels.slice(offset, offset + 2), 16) / 255);
+    const linear = rgb.map((channel) => channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4);
+    return 0.2126 * linear[0]! + 0.7152 * linear[1]! + 0.0722 * linear[2]!;
+  };
+  const first = luminance(foreground);
+  const second = luminance(background);
+  return (Math.max(first, second) + 0.05) / (Math.min(first, second) + 0.05);
+}
+
 describe("text renderer", () => {
+  it("removes the persistent chat frame when disposed", () => {
+    const renderer = createChatRenderer({
+      root,
+      theme: { ...DEFAULTS, boxScope: "chat", boxStyle: "neon" },
+    });
+    expect(root.querySelector(".chat-box-frame")).not.toBeNull();
+
+    renderer.dispose();
+
+    expect(root.querySelector(".chat-box-frame")).toBeNull();
+  });
+
   it("renders Twitch GIFs as safe images while preserving surrounding text", () => {
     const url = "https://media4.giphy.com/media/one.gif?cid=a,b&ep=v1_gifs&rid=x.gif";
     const renderer = createChatRenderer({ root, theme: DEFAULTS, scheduler: (callback) => { callback(); return 1; } });
@@ -122,6 +154,258 @@ describe("text renderer", () => {
 
     expect(root.querySelector<HTMLImageElement>("img.chat-gif")?.alt).toBe("GIF");
     expect(root.querySelector(".chat-message")?.textContent).toBe(" after");
+    renderer.dispose();
+  });
+
+  it("applies box metadata and precomputed accents only while a box is selected", () => {
+    const renderer = createChatRenderer({
+      root,
+      theme: validateTheme({ ...DEFAULTS, boxStyle: "neon", boxAccentColor: "#35c8ff" }),
+      scheduler: (callback) => { callback(); return 1; },
+    });
+    renderer.handle(parseIrcLine("@id=box-neon :viewer!viewer@host PRIVMSG #room :neon line")!);
+
+    const row = root.querySelector<HTMLElement>(".chat-line")!;
+    expect(row.dataset.boxStyle).toBe("neon");
+    expect(row.classList.contains("chat-box-name-plate")).toBe(true);
+    expect(root.style.getPropertyValue("--t-box-accent-mid")).toBe("#35c8ff");
+    expect(root.style.getPropertyValue("--t-box-accent-bright")).toBe("#6ed7ff");
+
+    renderer.setTheme(validateTheme({ ...DEFAULTS, boxStyle: "none" }));
+    expect(row.dataset.boxStyle).toBeUndefined();
+    expect([...row.classList].some((className) => className.startsWith("chat-box-") || className === "chat-line-newest")).toBe(false);
+    expect(root.style.getPropertyValue("--t-box-accent-mid")).toBe("");
+    renderer.dispose();
+  });
+
+  it("draws one chat frame with plain rows and switches existing rows between scopes", () => {
+    const renderer = createChatRenderer({
+      root,
+      theme: validateTheme({ ...DEFAULTS, boxScope: "chat", boxStyle: "fenster", motion: "none" }),
+      scheduler: (callback) => { callback(); return 1; },
+    });
+    renderer.handle(parseIrcLine("@id=frame-normal :viewer!viewer@host PRIVMSG #room :inside the frame")!);
+    renderer.handle(parseIrcLine("@id=frame-highlight;msg-id=highlighted-message :viewer!viewer@host PRIVMSG #room :highlight stays flat")!);
+
+    const originalRows = [...root.querySelectorAll<HTMLElement>(".chat-line:not(.chat-box-frame)")];
+    const frame = root.querySelector<HTMLElement>(".chat-box-frame")!;
+    expect(root.dataset.boxScope).toBe("chat");
+    expect(frame.dataset.boxStyle).toBe("fenster");
+    expect(frame.querySelector(".chat-name")?.textContent).toBe("Chat");
+    expect(frame.querySelectorAll(".chat-window-button")).toHaveLength(0);
+    expect(originalRows.every((row) => row.dataset.boxStyle === undefined)).toBe(true);
+    expect(originalRows.every((row) => !row.classList.contains("chat-box-name-plate"))).toBe(true);
+    expect(originalRows[0]!.style.backgroundColor).toBe("");
+    expect(originalRows[1]!.style.backgroundColor).toBe("var(--t-highlight-background-color)");
+
+    renderer.setTheme(validateTheme({ ...DEFAULTS, boxScope: "message", boxStyle: "neon", motion: "none" }));
+    expect(root.querySelector(".chat-box-frame")).toBeNull();
+    expect([...root.querySelectorAll<HTMLElement>(".chat-line")]).toEqual(originalRows);
+    expect(originalRows.every((row) => row.dataset.boxStyle === "neon")).toBe(true);
+    expect(originalRows.every((row) => row.classList.contains("chat-box-name-plate"))).toBe(true);
+
+    renderer.setTheme(validateTheme({ ...DEFAULTS, boxScope: "chat", boxStyle: "terminal", boxAccentSource: "name", motion: "none" }));
+    expect(root.querySelector<HTMLElement>(".chat-box-frame")?.dataset.boxStyle).toBe("terminal");
+    expect(originalRows.every((row) => row.dataset.boxStyle === undefined)).toBe(true);
+    expect(originalRows.every((row) => row.dataset.boxChatStyle === "terminal")).toBe(true);
+    expect(originalRows.filter((row) => row.classList.contains("chat-line-newest"))).toHaveLength(1);
+    renderer.dispose();
+  });
+
+  it("keeps an optional newest-message figure once on the persistent chat frame", () => {
+    const registry = BOX_STYLE_REGISTRY as unknown as Record<BoxStyleId, BoxStyleDefinition>;
+    const original = registry.neon;
+    registry.neon = { ...original, figure: { asset: "/assets/test-figure.svg", anchor: "top-right", visibility: "newest" } };
+    try {
+      const renderer = createChatRenderer({
+        root,
+        theme: validateTheme({ ...DEFAULTS, boxScope: "chat", boxStyle: "neon", motion: "none" }),
+        scheduler: (callback) => { callback(); return 1; },
+      });
+      renderer.handle(parseIrcLine("@id=frame-figure-one :viewer!viewer@host PRIVMSG #room :first")!);
+      renderer.handle(parseIrcLine("@id=frame-figure-two :viewer!viewer@host PRIVMSG #room :second")!);
+
+      const frame = root.querySelector<HTMLElement>(".chat-box-frame")!;
+      expect(frame.querySelectorAll(".chat-box-figure")).toHaveLength(1);
+      expect(frame.querySelector<HTMLElement>(".chat-box-figure")?.dataset.anchor).toBe("top-right");
+      expect(frame.dataset.boxFigureVisible).toBe("true");
+      expect(root.querySelectorAll(".chat-line:not(.chat-box-frame) .chat-box-figure")).toHaveLength(0);
+
+      renderer.clear();
+      expect(root.querySelector(".chat-box-frame")).toBe(frame);
+      expect(frame.dataset.boxFigureVisible).toBe("false");
+      expect(frame.querySelectorAll(".chat-box-figure")).toHaveLength(1);
+      renderer.dispose();
+    } finally {
+      registry.neon = original;
+    }
+  });
+
+  it("keeps a flat chat frame around a ticker even when its active row is cleared", () => {
+    const renderer = createChatRenderer({
+      root,
+      theme: validateTheme({ ...DEFAULTS, boxScope: "chat", boxStyle: "fenster", layout: "ticker", motion: "none" }),
+      scheduler: (callback) => { callback(); return 1; },
+    });
+    renderer.handle(parseIrcLine("@id=ticker-frame :viewer!viewer@host PRIVMSG #room :ticker content")!);
+
+    const frame = root.querySelector<HTMLElement>(".chat-box-frame")!;
+    const row = root.querySelector<HTMLElement>(".chat-line:not(.chat-box-frame)")!;
+    expect(frame.dataset.boxStyle).toBe("fenster");
+    expect(frame.querySelector(".chat-window-buttons")).toBeNull();
+    expect(row.dataset.boxStyle).toBeUndefined();
+    expect(row.dataset.boxChatStyle).toBe("fenster");
+
+    renderer.clear();
+    expect(root.querySelector(".chat-box-frame")).toBe(frame);
+    expect(root.querySelectorAll(".chat-line:not(.chat-box-frame)")).toHaveLength(0);
+    renderer.dispose();
+  });
+
+  it("follows each chatter's name color and marks only the newest terminal line", () => {
+    const renderer = createChatRenderer({
+      root,
+      theme: validateTheme({ ...DEFAULTS, boxStyle: "terminal", boxAccentSource: "name", motion: "none" }),
+      scheduler: (callback) => { callback(); return 1; },
+    });
+    renderer.handle(parseIrcLine("@id=terminal-old;color=#ff0000 :viewer!viewer@host PRIVMSG #room :first")!);
+    renderer.handle(parseIrcLine("@id=terminal-new;color=#46dd82 :viewer!viewer@host PRIVMSG #room :second")!);
+
+    const rows = [...root.querySelectorAll<HTMLElement>(".chat-line")];
+    expect(rows.map((row) => row.classList.contains("chat-line-newest"))).toEqual([false, true]);
+    expect(rows.map((row) => row.style.getPropertyValue("--t-box-accent-mid"))).toEqual(["#ff0000", "#46dd82"]);
+    expect(rows.map((row) => row.querySelector<HTMLElement>(".chat-name")!.style.color))
+      .toEqual(["rgb(255, 71, 71)", "rgb(122, 231, 165)"]);
+    expect(rows.every((row) => row.dataset.boxStyle === "terminal")).toBe(true);
+    expect(root.style.getPropertyValue("--t-box-accent-mid")).toBe("");
+    renderer.dispose();
+  });
+
+  it("keeps terminal accents from replacing a 7TV paint or highlighted name", () => {
+    const paints = createPaintLookup();
+    paints.set("42", { color: "#d946ef" });
+    const renderer = createChatRenderer({
+      root,
+      theme: validateTheme({ ...DEFAULTS, boxStyle: "terminal", showPaints: true, motion: "none" }),
+      paints,
+      scheduler: (callback) => { callback(); return 1; },
+    });
+    renderer.handle(parseIrcLine("@id=terminal-painted;user-id=42;color=#46dd82 :viewer!viewer@host PRIVMSG #room :painted")!);
+    renderer.handle(parseIrcLine("@id=terminal-highlight;msg-id=highlighted-message :viewer!viewer@host PRIVMSG #room :highlighted")!);
+
+    const paintedName = root.querySelector<HTMLElement>("[data-box-style=terminal] .chat-name-painted")!;
+    const highlightedName = root.querySelector<HTMLElement>(".chat-highlighted .chat-name")!;
+    expect(paintedName.style.color).toBe("rgb(217, 70, 239)");
+    expect(highlightedName.style.color).not.toBe("var(--t-box-accent-bright)");
+    renderer.dispose();
+  });
+
+  it("does not leave a name plate when names are hidden or the layout is a ticker", () => {
+    const renderer = createChatRenderer({
+      root,
+      theme: validateTheme({ ...DEFAULTS, boxStyle: "custom", hideNames: true, motion: "none" }),
+      scheduler: (callback) => { callback(); return 1; },
+    });
+    renderer.handle(parseIrcLine("@id=hidden-box-name :viewer!viewer@host PRIVMSG #room :still visible")!);
+    const row = root.querySelector<HTMLElement>(".chat-line")!;
+    expect(row.classList.contains("chat-box-name-plate")).toBe(false);
+
+    renderer.setTheme(validateTheme({ ...DEFAULTS, boxStyle: "neon", layout: "ticker", motion: "none" }));
+    const tickerRow = root.querySelector<HTMLElement>(".chat-line")!;
+    expect(tickerRow).not.toBe(row);
+    expect(tickerRow.dataset.boxStyle).toBe("neon");
+    expect(tickerRow.classList.contains("chat-box-name-plate")).toBe(false);
+    renderer.dispose();
+  });
+
+  it("keeps body text and name colors readable on every light-tone box surface", () => {
+    const lightStyles = ["stick", "runenstein", "pixel", "fenster", "comic"] as const;
+    for (const boxStyle of lightStyles) {
+      const renderer = createChatRenderer({
+        root,
+        theme: validateTheme({ ...DEFAULTS, boxStyle, textColor: "#ffffff", nameColorMode: "text", motion: "none" }),
+        scheduler: (callback) => { callback(); return 1; },
+      });
+      renderer.handle(parseIrcLine("@id=light-box;color=#ffffff :viewer!viewer@host PRIVMSG #room :light surface")!);
+      const row = root.querySelector<HTMLElement>(".chat-line")!;
+      const name = row.querySelector<HTMLElement>(".chat-name")!;
+      const textColor = cssRgbToHex(row.style.color);
+      const nameColor = cssRgbToHex(name.style.color);
+      const surface = BOX_STYLE_REGISTRY[boxStyle].surface;
+      const nameSurface = boxStyle === "fenster" ? "#35c8ff" : boxStyle === "stick" ? "#fff7ea" : surface;
+      expect(estimateTextLegibility(textColor, surface, 1).contrastOnWhite).toBeGreaterThanOrEqual(4.5);
+      expect(estimateTextLegibility(nameColor, nameSurface, 1).contrastOnWhite).toBeGreaterThanOrEqual(4.5);
+      renderer.dispose();
+      root.replaceChildren();
+    }
+  });
+
+  it("keeps black theme text readable on dark box surfaces", () => {
+    for (const boxStyle of ["neon", "tech", "hologramm", "hud", "terminal", "platine", "warnband", "elfenranke", "synthwave"] as const) {
+      const renderer = createChatRenderer({
+        root,
+        theme: validateTheme({ ...DEFAULTS, boxStyle, textColor: "#000000", nameColorMode: "text", motion: "none" }),
+        scheduler: (callback) => { callback(); return 1; },
+      });
+      renderer.handle(parseIrcLine(`@id=dark-box-${boxStyle} :viewer!viewer@host PRIVMSG #room :dark surface`)!);
+      const row = root.querySelector<HTMLElement>(".chat-line")!;
+      const name = row.querySelector<HTMLElement>(".chat-name")!;
+      const surface = BOX_STYLE_REGISTRY[boxStyle].surface;
+      expect(contrastRatio(cssRgbToHex(row.style.color), surface), `${boxStyle} message contrast`).toBeGreaterThanOrEqual(4.5);
+      expect(contrastRatio(cssRgbToHex(name.style.color), surface), `${boxStyle} name contrast`).toBeGreaterThanOrEqual(4.5);
+      renderer.dispose();
+      root.replaceChildren();
+    }
+  });
+
+  it("keeps chat-scope row and name colors readable against every frame surface", () => {
+    for (const boxStyle of BOX_STYLE_IDS.filter((style) => style !== "none")) {
+      const theme = validateTheme({
+        ...DEFAULTS,
+        boxScope: "chat",
+        boxStyle,
+        textColor: "#000000",
+        nameColorMode: "text",
+        backgroundColor: "#ecebea",
+        backgroundOpacity: 1,
+        motion: "none",
+      });
+      const renderer = createChatRenderer({ root, theme, scheduler: (callback) => { callback(); return 1; } });
+      renderer.handle(parseIrcLine(`@id=chat-readable-${boxStyle};color=#000000 :viewer!viewer@host PRIVMSG #room :chat frame surface`)!);
+      const row = root.querySelector<HTMLElement>(".chat-line:not(.chat-box-frame)")!;
+      const name = row.querySelector<HTMLElement>(".chat-name")!;
+      const surface = boxStyle === "custom" ? theme.backgroundColor : BOX_STYLE_REGISTRY[boxStyle].surface;
+      expect(contrastRatio(cssRgbToHex(row.style.color), surface), `${boxStyle} chat message contrast`).toBeGreaterThanOrEqual(4.5);
+      expect(contrastRatio(cssRgbToHex(name.style.color), surface), `${boxStyle} chat name contrast`).toBeGreaterThanOrEqual(4.5);
+      renderer.dispose();
+      root.replaceChildren();
+    }
+  });
+
+  it("uses the actual window title surface only while its plate is active", () => {
+    const theme = validateTheme({
+      ...DEFAULTS, boxStyle: "fenster", boxAccentColor: "#101010", textColor: "#000000", nameColorMode: "text", motion: "none",
+    });
+    const renderer = createChatRenderer({ root, theme, scheduler: (callback) => { callback(); return 1; } });
+    renderer.handle(parseIrcLine("@id=window-stack :viewer!viewer@host PRIVMSG #room :stack title")!);
+    const stackName = root.querySelector<HTMLElement>(".chat-name")!;
+    expect(contrastRatio(cssRgbToHex(stackName.style.color), "#101010")).toBeGreaterThanOrEqual(4.5);
+
+    renderer.setTheme(validateTheme({ ...theme, layout: "ticker" }));
+    const tickerRow = root.querySelector<HTMLElement>(".chat-line")!;
+    const tickerName = tickerRow.querySelector<HTMLElement>(".chat-name")!;
+    expect(tickerRow.classList.contains("chat-box-name-plate")).toBe(false);
+    expect(tickerName.style.color).toBe("rgb(0, 0, 0)");
+    expect(contrastRatio(cssRgbToHex(tickerName.style.color), BOX_STYLE_REGISTRY.fenster.surface)).toBeGreaterThanOrEqual(4.5);
+    renderer.dispose();
+  });
+
+  it("keeps the custom box surface on the user's row background", () => {
+    const theme = validateTheme({ ...DEFAULTS, boxStyle: "custom", backgroundColor: "#345678", backgroundOpacity: 0.4 });
+    const renderer = createChatRenderer({ root, theme, scheduler: (callback) => { callback(); return 1; } });
+    renderer.handle(parseIrcLine("@id=custom-surface :viewer!viewer@host PRIVMSG #room :custom surface")!);
+    expect(root.querySelector<HTMLElement>(".chat-line")?.style.backgroundColor).toBe("var(--t-row-background)");
+    expect(root.querySelector<HTMLElement>(".chat-line")?.style.getPropertyValue("--t-box-surface")).toBe("var(--t-row-background)");
     renderer.dispose();
   });
 
@@ -825,6 +1109,32 @@ describe("text renderer", () => {
     root.querySelector(".ticker-line")?.dispatchEvent(new dom.window.Event("animationend"));
     expect(root.textContent).toContain("third");
     renderer.dispose();
+  });
+
+  it("keeps a boxless ticker's width independent of chat scope", () => {
+    root.style.setProperty("padding", "32px");
+    const durationForScope = (boxScope: "message" | "chat"): string => {
+      root.replaceChildren();
+      const renderer = createChatRenderer({
+        root,
+        theme: {
+          ...DEFAULTS, layout: "ticker", tickerSpeed: 400, boxStyle: "none", boxScope,
+          panelEnabled: true, panelPadding: 32, panelBorderWidth: 8,
+        },
+        scheduler: (callback) => { callback(); return 1; },
+      });
+      renderer.handle(parseIrcLine("@id=ticker-scope :viewer!viewer@host PRIVMSG #room :same width")!);
+      const duration = root.querySelector<HTMLElement>(".chat-line")?.style.getPropertyValue("--ticker-duration") ?? "";
+      renderer.dispose();
+      return duration;
+    };
+
+    const originDuration = durationForScope("message");
+    const chatScopeDuration = durationForScope("chat");
+    root.style.removeProperty("padding");
+
+    expect(originDuration).not.toBe("");
+    expect(chatScopeDuration).toBe(originDuration);
   });
 
   it("keeps ticker lifetime behavior when neverFade is enabled", () => {

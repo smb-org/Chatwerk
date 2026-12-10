@@ -1,0 +1,1034 @@
+@font-face {
+  font-family: "Oxanium";
+  src: url("/fonts/oxanium-latin.woff2") format("woff2");
+  font-style: normal;
+  font-weight: 400 700;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Baloo 2";
+  src: url("/fonts/baloo-2-latin.woff2") format("woff2");
+  font-style: normal;
+  font-weight: 400 700;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Share Tech Mono";
+  src: url("/fonts/share-tech-mono-latin.woff2") format("woff2");
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Pixelify Sans";
+  src: url("/fonts/pixelify-sans-latin.woff2") format("woff2");
+  font-style: normal;
+  font-weight: 400 700;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Cinzel";
+  src: url("/fonts/cinzel-latin.woff2") format("woff2");
+  font-style: normal;
+  font-weight: 400 700;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Comic Neue";
+  src: url("/fonts/comic-neue-latin.woff2") format("woff2");
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+}
+
+.chat-line[data-box-style] {
+  position: relative;
+  width: fit-content;
+  box-sizing: border-box;
+  min-width: 0;
+  overflow: visible;
+  isolation: isolate;
+  border: 1px solid var(--t-box-accent-mid, #35c8ff);
+  border-radius: 4px;
+  padding: min(0.35em, calc(var(--t-chat-width, 100vw) * 0.15)) min(0.55em, calc(var(--t-chat-width, 100vw) * 0.15));
+}
+
+#chat[data-layout="stack"] .chat-line[data-box-style]:not([data-box-style="neon"]):not([data-box-style="fenster"]) { flex-wrap: wrap; }
+#chat[data-layout="stack"] .chat-line[data-box-style="neon"],
+#chat[data-layout="stack"] .chat-line[data-box-style="fenster"] { flex-wrap: nowrap; }
+#chat[data-layout="stack"][data-line-order="name-first"] .chat-line[data-box-style="fenster"]:not(.chat-name-own-line) { flex-wrap: nowrap; }
+#chat[data-layout="stack"] .chat-line[data-box-style="neon"] .chat-message,
+#chat[data-layout="stack"] .chat-line[data-box-style="fenster"] .chat-message,
+#chat[data-layout="stack"] .chat-line.chat-box-name-plate[data-box-style="custom"] .chat-message,
+#chat[data-layout="stack"] .chat-line[data-box-style].chat-name-own-line .chat-message,
+#chat[data-layout="stack"][data-box-scope="chat"][data-box-style] > .chat-line.chat-name-own-line:not(.chat-box-frame) .chat-message { flex-basis: auto; }
+
+#chat[data-layout="stack"][data-line-order="name-first"] .chat-line[data-box-style] .chat-message,
+#chat[data-layout="stack"][data-line-order="name-first"][data-box-scope="chat"][data-box-style] .chat-line.chat-name-own-line .chat-message {
+  flex-basis: auto;
+  max-width: 100%;
+}
+
+#chat[data-layout="stack"][data-line-order="name-first"][data-box-scope="message"] .chat-line[data-box-style] .chat-message,
+#chat[data-layout="stack"][data-line-order="name-first"][data-box-scope="chat"][data-box-style] > .chat-line:not(.chat-box-frame) .chat-message {
+  flex-basis: auto;
+  max-width: 100%;
+}
+
+.chat-line[data-box-style] > * {
+  position: relative;
+  z-index: 1;
+}
+
+.chat-line[data-box-style] .chat-meta > *:not(.chat-sr-only),
+.chat-line[data-box-style] .chat-message {
+  position: relative;
+  z-index: 1;
+}
+
+.chat-line[data-box-width="full"] {
+  width: 100%;
+}
+
+.chat-line.chat-box-name-plate .chat-meta {
+  position: relative;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.15em 0.3em;
+  max-width: 100%;
+  min-width: 0;
+}
+
+.chat-line[data-box-style] .chat-meta {
+  display: flex;
+  flex: 0 1 auto;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 0.15em 0.3em;
+  max-width: 100%;
+  min-width: 0;
+}
+
+.chat-line[data-box-style] .chat-badges {
+  display: inline-flex;
+  flex: 0 1 auto;
+  flex-wrap: wrap;
+  max-width: 100%;
+  min-width: 0;
+}
+
+.chat-line[data-box-style] .chat-badges:empty {
+  display: none;
+}
+
+.chat-line[data-box-style] .chat-badge {
+  flex: 0 1 auto;
+  max-width: 1em;
+  object-fit: contain;
+}
+
+.chat-line[data-box-style] .chat-message {
+  flex: 0 1 auto;
+  max-width: 100%;
+  min-width: 0;
+}
+
+.chat-line[data-box-style="custom"] {
+  border-width: var(--t-box-border-width, 2px);
+  border-style: solid;
+  border-radius: var(--t-box-radius, 8px);
+  padding: min(var(--t-box-padding, 8px), calc(var(--t-chat-width, 100vw) * 0.15));
+  background-color: var(--t-box-surface, var(--t-row-background));
+}
+
+.chat-line[data-box-style="custom"][data-box-corners="cut"] {
+  border-radius: 0;
+  border: var(--t-box-border-width, 2px) solid transparent;
+  background-color: var(--t-box-surface, var(--t-row-background));
+  background-image: none;
+  border-color: var(--t-box-accent-mid, #35c8ff);
+  clip-path: polygon(0 0.65em, 0.65em 0, calc(100% - 0.65em) 0, 100% 0.65em, 100% calc(100% - 0.65em), calc(100% - 0.65em) 100%, 0.65em 100%, 0 calc(100% - 0.65em));
+}
+
+.chat-line[data-box-style="custom"][data-box-glow="true"] {
+  box-shadow: 0 0 14px var(--t-box-accent-translucent, rgba(53, 200, 255, 0.22));
+}
+
+.chat-line[data-box-style="custom"][data-box-corners="cut"][data-box-glow="true"] {
+  box-shadow: inset 0 0 14px var(--t-box-accent-translucent, rgba(53, 200, 255, 0.22));
+}
+
+.chat-line.chat-box-name-plate[data-box-style="custom"] .chat-meta {
+  margin: max(-0.1em, calc(var(--t-chat-width, 100vw) * -0.03)) min(0.2em, calc(var(--t-chat-width, 100vw) * 0.06)) max(-0.05em, calc(var(--t-chat-width, 100vw) * -0.02)) max(-0.1em, calc(var(--t-chat-width, 100vw) * -0.03));
+  padding: min(0.08em, calc(var(--t-chat-width, 100vw) * 0.04)) min(0.4em, calc(var(--t-chat-width, 100vw) * 0.15));
+  border: 1px solid var(--t-box-accent-mid, #35c8ff);
+  border-radius: 999px;
+  background-color: var(--t-box-surface, var(--t-row-background));
+}
+
+#chat[data-layout="stack"] .chat-line.chat-box-name-plate[data-box-style="custom"] {
+  flex-direction: column;
+  align-items: stretch;
+}
+
+#chat[data-layout="stack"] .chat-line.chat-box-name-plate[data-box-style="custom"] .chat-meta {
+  align-self: flex-start;
+  margin: 0 0 0.15em;
+}
+
+/* Thin cyan frame on a deep, quiet surface. */
+.chat-line[data-box-style="kante"] {
+  border-width: 1px;
+  border-radius: 2px;
+  padding: min(0.3em, calc(var(--t-chat-width, 100vw) * 0.15)) min(0.55em, calc(var(--t-chat-width, 100vw) * 0.15));
+  background: linear-gradient(110deg, #0b1821, #111b22 64%, #09131b);
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.72);
+}
+
+/* Neon draws its frame behind the in-flow metadata plate and message. */
+.chat-line[data-box-style="neon"] {
+  border: 0;
+  border-radius: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0;
+  padding: 0 min(0.55em, calc(var(--t-chat-width, 100vw) * 0.15)) min(0.25em, calc(var(--t-chat-width, 100vw) * 0.08));
+  background: transparent;
+  box-shadow: none;
+}
+
+.chat-line[data-box-style="neon"]::before {
+  position: absolute;
+  z-index: 0;
+  inset: min(0.8em, calc(var(--t-chat-width, 100vw) * 0.15)) 0 0;
+  border: 2px solid var(--t-box-accent-mid, #35c8ff);
+  border-radius: 7px;
+  background: linear-gradient(180deg, #091824, #101722);
+  box-shadow: 0 0 10px var(--t-box-accent-translucent, rgba(53, 200, 255, 0.22)), inset 0 0 0 1px rgba(0, 0, 0, 0.68);
+  content: "";
+  pointer-events: none;
+}
+
+.chat-line[data-box-style="neon"]:not(.chat-box-name-plate)::before {
+  inset: 0;
+}
+
+.chat-line.chat-box-name-plate[data-box-style="neon"] .chat-meta {
+  position: relative;
+  align-self: flex-start;
+  width: fit-content;
+  box-sizing: border-box;
+  max-width: 100%;
+  margin: 0;
+  padding: min(0.08em, calc(var(--t-chat-width, 100vw) * 0.04)) min(0.55em, calc(var(--t-chat-width, 100vw) * 0.15));
+  border: 2px solid var(--t-box-accent-mid, #35c8ff);
+  border-radius: 6px;
+  background: #07131d;
+  box-shadow: 0 0 9px var(--t-box-accent-translucent, rgba(53, 200, 255, 0.22));
+  align-items: center;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
+#chat[data-layout="stack"] .chat-line[data-box-style="fenster"]:not(.chat-box-frame),
+#chat[data-layout="stack"] .chat-line.chat-box-name-plate[data-box-style="custom"]:not(.chat-box-frame) {
+  max-height: calc(100% - var(--t-spacing, 8px));
+  overflow: hidden;
+}
+
+#chat[data-layout="stack"][data-line-order="name-first"] .chat-line[data-box-style="neon"] .chat-message {
+  order: 1;
+  max-width: 100%;
+  margin-block-start: 0.2em;
+}
+
+.chat-line[data-box-style="neon"] .chat-name {
+  text-shadow: 0 0 8px var(--t-box-accent-mid, #35c8ff);
+}
+
+/* Glitch / Tech keeps its cut corners and fine scanlines at small widths. */
+.chat-line[data-box-style="tech"] {
+  border-width: 2px 1px;
+  border-radius: 0;
+  padding: min(0.35em, calc(var(--t-chat-width, 100vw) * 0.15)) min(0.55em, calc(var(--t-chat-width, 100vw) * 0.15));
+  background: repeating-linear-gradient(180deg, #101e28 0 2px, #0b151d 2px 4px);
+  clip-path: polygon(0 0, calc(100% - 10px) 0, 100% 10px, 100% 100%, 10px 100%, 0 calc(100% - 10px));
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.78);
+}
+
+.chat-line[data-box-style="tech"]::before {
+  position: absolute;
+  z-index: 0;
+  inset: 0;
+  background: repeating-linear-gradient(180deg, transparent 0 3px, rgba(170, 223, 239, 0.075) 3px 4px);
+  content: "";
+  pointer-events: none;
+}
+
+/* Soft cream patch with a dotted scallop and an inset stitch. */
+.chat-line[data-box-style="stick"] {
+  border: 4px dotted var(--t-box-accent-mid, #35c8ff);
+  border-radius: 12px;
+  padding: min(0.35em, calc(var(--t-chat-width, 100vw) * 0.15)) min(0.55em, calc(var(--t-chat-width, 100vw) * 0.15));
+  background: #fff3e7;
+  box-shadow: 0 2px 0 rgba(87, 48, 69, 0.7);
+}
+
+.chat-line[data-box-style="stick"]::before {
+  position: absolute;
+  z-index: 0;
+  inset: 4px;
+  border: 1px dashed var(--t-box-accent-dark, #1b6480);
+  border-radius: 8px;
+  content: "";
+  pointer-events: none;
+}
+
+.chat-line.chat-box-name-plate[data-box-style="stick"] .chat-meta {
+  margin: max(-0.1em, calc(var(--t-chat-width, 100vw) * -0.03)) min(0.2em, calc(var(--t-chat-width, 100vw) * 0.06)) 0 0;
+  padding: min(0.08em, calc(var(--t-chat-width, 100vw) * 0.04)) min(0.45em, calc(var(--t-chat-width, 100vw) * 0.15));
+  border: 1px solid var(--t-box-accent-mid, #35c8ff);
+  border-radius: 999px;
+  background: #fff7ea;
+}
+
+/* Transparent hologram panel, bracket corners, and restrained scanlines. */
+.chat-line[data-box-style="hologramm"] {
+  border: 0;
+  border-radius: 4px;
+  padding: min(0.45em, calc(var(--t-chat-width, 100vw) * 0.15)) min(0.6em, calc(var(--t-chat-width, 100vw) * 0.15));
+  background-color: var(--t-box-accent-translucent, rgba(53, 200, 255, 0.22));
+  background-image:
+    linear-gradient(var(--t-box-accent-mid), var(--t-box-accent-mid)),
+    linear-gradient(var(--t-box-accent-mid), var(--t-box-accent-mid)),
+    linear-gradient(var(--t-box-accent-mid), var(--t-box-accent-mid)),
+    linear-gradient(var(--t-box-accent-mid), var(--t-box-accent-mid)),
+    linear-gradient(var(--t-box-accent-mid), var(--t-box-accent-mid)),
+    linear-gradient(var(--t-box-accent-mid), var(--t-box-accent-mid)),
+    linear-gradient(var(--t-box-accent-mid), var(--t-box-accent-mid)),
+    linear-gradient(var(--t-box-accent-mid), var(--t-box-accent-mid)),
+    linear-gradient(rgba(4, 13, 20, 0.62), rgba(4, 13, 20, 0.62)),
+    repeating-linear-gradient(180deg, transparent 0 3px, rgba(203, 245, 255, 0.035) 3px 4px);
+  background-repeat: no-repeat;
+  background-size: 15px 1px, 1px 15px, 15px 1px, 1px 15px, 15px 1px, 1px 15px, 15px 1px, 1px 15px, auto, auto;
+  background-position: left top, left top, right top, right top, left bottom, left bottom, right bottom, right bottom, center, center;
+  box-shadow: 0 0 12px var(--t-box-accent-translucent, rgba(53, 200, 255, 0.22));
+}
+
+.chat-line[data-box-style="hologramm"] .chat-name {
+  text-shadow: 0 0 7px var(--t-box-accent-mid, #35c8ff);
+}
+
+/* Ship HUD: clipped corners, left rail, and a quiet bottom scale. */
+.chat-line[data-box-style="hud"] {
+  border: 0;
+  border-left: 5px solid var(--t-box-accent-mid, #35c8ff);
+  border-radius: 0;
+  padding: min(0.4em, calc(var(--t-chat-width, 100vw) * 0.15)) min(0.6em, calc(var(--t-chat-width, 100vw) * 0.15)) min(0.7em, calc(var(--t-chat-width, 100vw) * 0.15));
+  background: linear-gradient(112deg, #101e24, #121a20 72%, #0b1318);
+  clip-path: polygon(9px 0, 100% 0, 100% calc(100% - 8px), calc(100% - 8px) 100%, 0 100%, 0 9px);
+}
+
+.chat-line[data-box-style="hud"]::after {
+  position: absolute;
+  z-index: 0;
+  right: 9px;
+  bottom: 3px;
+  left: 13px;
+  height: 3px;
+  background: repeating-linear-gradient(90deg, var(--t-box-accent-bright, #6ed7ff) 0 1px, transparent 1px 8px);
+  content: "";
+  opacity: 0.65;
+  pointer-events: none;
+}
+
+/* Terminal black with a literal prompt and a newest-line block cursor. */
+.chat-line[data-box-style="terminal"] {
+  border: 1px solid #244237;
+  border-left: 3px solid var(--t-box-accent-mid, #35c8ff);
+  border-radius: 1px;
+  padding: min(0.3em, calc(var(--t-chat-width, 100vw) * 0.15)) min(0.55em, calc(var(--t-chat-width, 100vw) * 0.15));
+  background: #030806;
+  color: var(--t-box-accent-bright, #6ed7ff);
+  text-shadow: 0 0 5px var(--t-box-accent-translucent, rgba(53, 200, 255, 0.22));
+}
+
+.chat-line[data-box-style="terminal"] .chat-name {
+  font-weight: 700;
+}
+
+.chat-line[data-box-style="terminal"] .chat-name::before {
+  color: var(--t-box-accent-mid, #35c8ff);
+  content: "> ";
+}
+
+.chat-line.chat-line-newest[data-box-style="terminal"] .chat-message::after {
+  color: var(--t-box-accent-bright, #6ed7ff);
+  content: " █";
+}
+
+/* Circuit traces use a small inline SVG mask tinted by the chosen accent. */
+.chat-line[data-box-style="platine"] {
+  border: 1px solid var(--t-box-accent-dark, #1b6480);
+  border-radius: 4px;
+  padding: min(0.45em, calc(var(--t-chat-width, 100vw) * 0.15)) min(2em, calc(var(--t-chat-width, 100vw) * 0.15));
+  background-color: #111d27;
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.6);
+  --t-plate-tl: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='1.5'%3E%3Cpath d='M1 6h7l5 5h8'/%3E%3Ccircle cx='4' cy='6' r='2' fill='white'/%3E%3C/svg%3E");
+  --t-plate-tr: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='1.5'%3E%3Cpath d='M23 6h-7l-5 5H3'/%3E%3Ccircle cx='20' cy='6' r='2' fill='white'/%3E%3C/svg%3E");
+  --t-plate-bl: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='1.5'%3E%3Cpath d='M1 18h7l5-5h8'/%3E%3Ccircle cx='4' cy='18' r='2' fill='white'/%3E%3C/svg%3E");
+  --t-plate-br: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='1.5'%3E%3Cpath d='M23 18h-7l-5-5H3'/%3E%3Ccircle cx='20' cy='18' r='2' fill='white'/%3E%3C/svg%3E");
+}
+
+.chat-line[data-box-style="platine"]::after {
+  position: absolute;
+  z-index: 0;
+  inset: 0;
+  background-color: var(--t-box-accent-mid, #35c8ff);
+  -webkit-mask-image: var(--t-plate-tl), var(--t-plate-br);
+  -webkit-mask-size: min(1.11em, calc(var(--t-chat-width, 100vw) * 0.1)) min(1.11em, calc(var(--t-chat-width, 100vw) * 0.1));
+  -webkit-mask-position: left min(0.22em, calc(var(--t-chat-width, 100vw) * 0.03)) top min(0.22em, calc(var(--t-chat-width, 100vw) * 0.03)), right min(0.22em, calc(var(--t-chat-width, 100vw) * 0.03)) bottom min(0.22em, calc(var(--t-chat-width, 100vw) * 0.03));
+  -webkit-mask-repeat: no-repeat;
+  mask-image: var(--t-plate-tl), var(--t-plate-br);
+  mask-size: min(1.11em, calc(var(--t-chat-width, 100vw) * 0.1)) min(1.11em, calc(var(--t-chat-width, 100vw) * 0.1));
+  mask-position: left min(0.22em, calc(var(--t-chat-width, 100vw) * 0.03)) top min(0.22em, calc(var(--t-chat-width, 100vw) * 0.03)), right min(0.22em, calc(var(--t-chat-width, 100vw) * 0.03)) bottom min(0.22em, calc(var(--t-chat-width, 100vw) * 0.03));
+  mask-repeat: no-repeat;
+  content: "";
+  opacity: 0.8;
+  pointer-events: none;
+}
+
+#chat[data-box-scope="chat"] .chat-box-frame[data-box-style="platine"]::before {
+  position: absolute;
+  z-index: 0;
+  inset: 0;
+  background-color: var(--t-box-accent-mid, #35c8ff);
+  -webkit-mask-image: var(--t-plate-tr), var(--t-plate-bl);
+  -webkit-mask-size: min(1.11em, calc(var(--t-chat-width, 100vw) * 0.1)) min(1.11em, calc(var(--t-chat-width, 100vw) * 0.1));
+  -webkit-mask-position: right min(0.22em, calc(var(--t-chat-width, 100vw) * 0.03)) top min(0.22em, calc(var(--t-chat-width, 100vw) * 0.03)), left min(0.22em, calc(var(--t-chat-width, 100vw) * 0.03)) bottom min(0.22em, calc(var(--t-chat-width, 100vw) * 0.03));
+  -webkit-mask-repeat: no-repeat;
+  mask-image: var(--t-plate-tr), var(--t-plate-bl);
+  mask-size: min(1.11em, calc(var(--t-chat-width, 100vw) * 0.1)) min(1.11em, calc(var(--t-chat-width, 100vw) * 0.1));
+  mask-position: right min(0.22em, calc(var(--t-chat-width, 100vw) * 0.03)) top min(0.22em, calc(var(--t-chat-width, 100vw) * 0.03)), left min(0.22em, calc(var(--t-chat-width, 100vw) * 0.03)) bottom min(0.22em, calc(var(--t-chat-width, 100vw) * 0.03));
+  mask-repeat: no-repeat;
+  content: "";
+  opacity: 0.8;
+  pointer-events: none;
+}
+
+/* Hazard stripe is a fixed-width rail, so chat text always gets the remaining width. */
+.chat-line[data-box-style="warnband"] {
+  border: 1px solid #596168;
+  border-radius: 3px;
+  padding: min(0.35em, calc(var(--t-chat-width, 100vw) * 0.15)) min(0.55em, calc(var(--t-chat-width, 100vw) * 0.15)) min(0.35em, calc(var(--t-chat-width, 100vw) * 0.15)) min(1.22em, calc(var(--t-chat-width, 100vw) * 0.15));
+  background: linear-gradient(180deg, #2a3033, #202629);
+}
+
+.chat-line[data-box-style="warnband"]::before {
+  position: absolute;
+  z-index: 0;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 12px;
+  background: repeating-linear-gradient(135deg, var(--t-box-accent-mid, #35c8ff) 0 5px, #101416 5px 10px);
+  content: "";
+  pointer-events: none;
+}
+
+/* Pale chiselled slab, with geometric invented marks carved into both edges. */
+.chat-line[data-box-style="runenstein"] {
+  border: 2px solid #777b7b;
+  border-radius: 2px;
+  padding: min(0.45em, calc(var(--t-chat-width, 100vw) * 0.15)) min(2em, calc(var(--t-chat-width, 100vw) * 0.15));
+  background: linear-gradient(150deg, #e1ded6, #c8c6c1 48%, #dedbd3);
+  box-shadow: inset 2px 2px 0 rgba(255, 255, 255, 0.78), inset -3px -3px 0 rgba(73, 78, 80, 0.28), inset 0 0 0 4px rgba(89, 92, 91, 0.12);
+}
+
+.chat-line[data-box-style="runenstein"]::before {
+  position: absolute;
+  z-index: 0;
+  top: 5px;
+  bottom: 5px;
+  left: min(0.33em, calc(var(--t-chat-width, 100vw) * 0.04));
+  width: min(1.11em, calc(var(--t-chat-width, 100vw) * 0.1));
+  background-color: var(--t-box-accent-mid, #35c8ff);
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 96' fill='none' stroke='white' stroke-width='3' stroke-linecap='square' stroke-linejoin='miter'%3E%3Cpath d='M12 5v18L5 31l7 8-7 9 7 9-7 9 7 8v17M12 5l7 8-7 9 7 9-7 8 7 9-7 9 7 8v17M4 28h16M4 65h16'/%3E%3C/svg%3E") center / contain no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 96' fill='none' stroke='white' stroke-width='3' stroke-linecap='square' stroke-linejoin='miter'%3E%3Cpath d='M12 5v18L5 31l7 8-7 9 7 9-7 9 7 8v17M12 5l7 8-7 9 7 9-7 8 7 9-7 9 7 8v17M4 28h16M4 65h16'/%3E%3C/svg%3E") center / contain no-repeat;
+  content: "";
+  opacity: 0.8;
+  pointer-events: none;
+}
+
+.chat-line[data-box-style="runenstein"]::after {
+  position: absolute;
+  z-index: 0;
+  top: 5px;
+  right: min(0.33em, calc(var(--t-chat-width, 100vw) * 0.04));
+  bottom: 5px;
+  width: min(1.11em, calc(var(--t-chat-width, 100vw) * 0.1));
+  background-color: var(--t-box-accent-mid, #35c8ff);
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 96' fill='none' stroke='white' stroke-width='3' stroke-linecap='square' stroke-linejoin='miter'%3E%3Cpath d='M12 5v18L5 31l7 8-7 9 7 9-7 9 7 8v17M12 5l7 8-7 9 7 9-7 8 7 9-7 9 7 8v17M4 28h16M4 65h16'/%3E%3C/svg%3E") center / contain no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 96' fill='none' stroke='white' stroke-width='3' stroke-linecap='square' stroke-linejoin='miter'%3E%3Cpath d='M12 5v18L5 31l7 8-7 9 7 9-7 9 7 8v17M12 5l7 8-7 9 7 9-7 8 7 9-7 9 7 8v17M4 28h16M4 65h16'/%3E%3C/svg%3E") center / contain no-repeat;
+  content: "";
+  opacity: 0.8;
+  pointer-events: none;
+}
+
+/* Dark forest ink with an accent double rule and masked filigree corners. */
+.chat-line[data-box-style="elfenranke"] {
+  border: 1px solid var(--t-box-accent-mid, #35c8ff);
+  border-radius: 4px;
+  padding: min(0.45em, calc(var(--t-chat-width, 100vw) * 0.15)) min(2em, calc(var(--t-chat-width, 100vw) * 0.15));
+  background: linear-gradient(135deg, #10241d, #13251f 55%, #0b1915);
+  box-shadow: inset 0 0 0 3px #10241d, inset 0 0 0 4px var(--t-box-accent-dark, #1b6480);
+  --t-elfen-tl: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='1.5'%3E%3Cpath d='M3 21c0-7 0-17 8-17 6 0 8 6 4 9-3 2-6 0-5-3 1-2 3-2 4-1'/%3E%3C/svg%3E");
+  --t-elfen-tr: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='1.5'%3E%3Cpath d='M21 21c0-7 0-17-8-17-6 0-8 6-4 9 3 2 6 0 5-3-1-2-3-2-4-1'/%3E%3C/svg%3E");
+  --t-elfen-bl: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='1.5'%3E%3Cpath d='M3 3c0 7 0 17 8 17 6 0 8-6 4-9-3-2-6 0-5 3 1 2 3 2 4 1'/%3E%3C/svg%3E");
+  --t-elfen-br: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='1.5'%3E%3Cpath d='M21 3c0 7 0 17-8 17-6 0-8-6-4-9 3-2 6 0 5 3-1 2-3 2-4 1'/%3E%3C/svg%3E");
+}
+
+.chat-line[data-box-style="elfenranke"]::before {
+  position: absolute;
+  z-index: 0;
+  inset: 0;
+  background-color: var(--t-box-accent-mid, #35c8ff);
+  -webkit-mask-image: var(--t-elfen-tl), var(--t-elfen-br);
+  -webkit-mask-size: min(1.11em, calc(var(--t-chat-width, 100vw) * 0.1)) min(1.11em, calc(var(--t-chat-width, 100vw) * 0.1));
+  -webkit-mask-position: left min(0.17em, calc(var(--t-chat-width, 100vw) * 0.02)) top min(0.17em, calc(var(--t-chat-width, 100vw) * 0.02)), right min(0.17em, calc(var(--t-chat-width, 100vw) * 0.02)) bottom min(0.17em, calc(var(--t-chat-width, 100vw) * 0.02));
+  -webkit-mask-repeat: no-repeat;
+  mask-image: var(--t-elfen-tl), var(--t-elfen-br);
+  mask-size: min(1.11em, calc(var(--t-chat-width, 100vw) * 0.1)) min(1.11em, calc(var(--t-chat-width, 100vw) * 0.1));
+  mask-position: left min(0.17em, calc(var(--t-chat-width, 100vw) * 0.02)) top min(0.17em, calc(var(--t-chat-width, 100vw) * 0.02)), right min(0.17em, calc(var(--t-chat-width, 100vw) * 0.02)) bottom min(0.17em, calc(var(--t-chat-width, 100vw) * 0.02));
+  mask-repeat: no-repeat;
+  content: "";
+  opacity: 0.4;
+  pointer-events: none;
+}
+
+#chat[data-box-scope="chat"] .chat-box-frame[data-box-style="elfenranke"]::after {
+  position: absolute;
+  z-index: 0;
+  inset: 0;
+  background-color: var(--t-box-accent-mid, #35c8ff);
+  -webkit-mask-image: var(--t-elfen-tr), var(--t-elfen-bl);
+  -webkit-mask-size: min(1.11em, calc(var(--t-chat-width, 100vw) * 0.1)) min(1.11em, calc(var(--t-chat-width, 100vw) * 0.1));
+  -webkit-mask-position: right min(0.17em, calc(var(--t-chat-width, 100vw) * 0.02)) top min(0.17em, calc(var(--t-chat-width, 100vw) * 0.02)), left min(0.17em, calc(var(--t-chat-width, 100vw) * 0.02)) bottom min(0.17em, calc(var(--t-chat-width, 100vw) * 0.02));
+  -webkit-mask-repeat: no-repeat;
+  mask-image: var(--t-elfen-tr), var(--t-elfen-bl);
+  mask-size: min(1.11em, calc(var(--t-chat-width, 100vw) * 0.1)) min(1.11em, calc(var(--t-chat-width, 100vw) * 0.1));
+  mask-position: right min(0.17em, calc(var(--t-chat-width, 100vw) * 0.02)) top min(0.17em, calc(var(--t-chat-width, 100vw) * 0.02)), left min(0.17em, calc(var(--t-chat-width, 100vw) * 0.02)) bottom min(0.17em, calc(var(--t-chat-width, 100vw) * 0.02));
+  mask-repeat: no-repeat;
+  content: "";
+  opacity: 0.4;
+  pointer-events: none;
+}
+
+/* Pixel dialog with hard steps and an 8-bit face. */
+.chat-line[data-box-style="pixel"] {
+  border: 4px solid var(--t-box-accent-mid, #35c8ff);
+  border-radius: 0;
+  padding: min(0.35em, calc(var(--t-chat-width, 100vw) * 0.15)) min(0.55em, calc(var(--t-chat-width, 100vw) * 0.15));
+  background: #f4e8bd;
+  clip-path: polygon(0 8px, 8px 8px, 8px 0, calc(100% - 8px) 0, calc(100% - 8px) 8px, 100% 8px, 100% calc(100% - 8px), calc(100% - 8px) calc(100% - 8px), calc(100% - 8px) 100%, 8px 100%, 8px calc(100% - 8px), 0 calc(100% - 8px));
+  box-shadow: inset 0 0 0 2px #8f7540;
+}
+
+/* Retro desktop frame; keep the title bar inside its reserved header space. */
+.chat-line[data-box-style="fenster"] {
+  border: 3px solid #7d858a;
+  border-radius: 2px;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0;
+  padding: min(0.4em, calc(var(--t-chat-width, 100vw) * 0.15)) min(0.55em, calc(var(--t-chat-width, 100vw) * 0.15)) min(0.5em, calc(var(--t-chat-width, 100vw) * 0.15));
+  background: linear-gradient(135deg, #d0d4d4, #b8bfc0);
+  box-shadow: inset 2px 2px 0 #f6f7f4, inset -3px -3px 0 #777f84, 0 1px 0 rgba(0, 0, 0, 0.45);
+}
+
+.chat-line[data-box-style="fenster"]:not(.chat-box-name-plate) {
+  padding: min(0.4em, calc(var(--t-chat-width, 100vw) * 0.15)) min(0.55em, calc(var(--t-chat-width, 100vw) * 0.15));
+}
+
+.chat-line.chat-box-name-plate[data-box-style="fenster"] .chat-meta {
+  position: relative;
+  align-self: stretch;
+  width: auto;
+  max-width: none;
+  box-sizing: border-box;
+  margin: max(-0.4em, calc(var(--t-chat-width, 100vw) * -0.15)) max(-0.55em, calc(var(--t-chat-width, 100vw) * -0.15)) 0;
+  padding: min(0.25em, calc(var(--t-chat-width, 100vw) * 0.1)) min(3.1em, calc(var(--t-chat-width, 100vw) * 0.15)) min(0.25em, calc(var(--t-chat-width, 100vw) * 0.1)) min(0.4em, calc(var(--t-chat-width, 100vw) * 0.15));
+  border-bottom: 2px solid var(--t-box-accent-dark, #1b6480);
+  background: var(--t-box-accent-mid, #35c8ff);
+  color: var(--t-box-accent-ink, #000000);
+}
+
+.chat-line.chat-box-name-plate[data-box-style="fenster"][data-box-accent-source="name"] .chat-meta {
+  border-bottom-color: var(--t-box-accent-mid, #35c8ff);
+  background: #354148;
+  color: #ffffff;
+}
+
+.chat-line.chat-box-name-plate[data-box-style="fenster"] .chat-name {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
+.chat-line.chat-box-name-plate[data-box-style="fenster"] .chat-meta::after {
+  position: absolute;
+  top: min(0.32em, calc(var(--t-chat-width, 100vw) * 0.05));
+  right: min(0.35em, calc(var(--t-chat-width, 100vw) * 0.03));
+  width: min(0.5em, calc(var(--t-chat-width, 100vw) * 0.05));
+  height: auto;
+  aspect-ratio: 1;
+  border: 1px solid #374047;
+  background: #c9cdcd;
+  box-shadow: max(-0.9em, calc(var(--t-chat-width, 100vw) * -0.06)) 0 0 -1px #c9cdcd, max(-0.9em, calc(var(--t-chat-width, 100vw) * -0.06)) 0 0 0 #374047,
+    max(-1.8em, calc(var(--t-chat-width, 100vw) * -0.12)) 0 0 -1px #c9cdcd, max(-1.8em, calc(var(--t-chat-width, 100vw) * -0.12)) 0 0 0 #374047;
+  content: "";
+  pointer-events: none;
+}
+
+#chat[data-box-scope="chat"] .chat-box-frame.chat-box-name-plate[data-box-style="fenster"] .chat-meta {
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: 0;
+  box-sizing: border-box;
+  height: var(--t-fenster-title-height);
+  margin: 0;
+  padding: min(0.3em, calc(var(--t-chat-width, 100vw) * 0.1)) min(3.2em, calc(var(--t-chat-width, 100vw) * 0.15)) min(0.3em, calc(var(--t-chat-width, 100vw) * 0.1)) min(0.55em, calc(var(--t-chat-width, 100vw) * 0.15));
+  border-bottom-width: 2px;
+  overflow: hidden;
+}
+
+.chat-line[data-box-style="fenster"] .chat-name {
+  font-weight: 700;
+}
+
+/* Purple dusk, double rails, and a low-contrast striped sun contained at the edge. */
+.chat-line[data-box-style="synthwave"] {
+  border: 3px double var(--t-box-accent-mid, #35c8ff);
+  border-radius: 12px;
+  padding: min(0.4em, calc(var(--t-chat-width, 100vw) * 0.15)) min(2.6em, calc(var(--t-chat-width, 100vw) * 0.15)) min(0.4em, calc(var(--t-chat-width, 100vw) * 0.15)) min(0.6em, calc(var(--t-chat-width, 100vw) * 0.15));
+  background: linear-gradient(125deg, #40225d, #21152f 56%, #130f24);
+  box-shadow: inset 0 0 0 2px #ff5ba7;
+}
+
+.chat-line[data-box-style="synthwave"]::before {
+  position: absolute;
+  z-index: 0;
+  inset: 0 min(0.22em, calc(var(--t-chat-width, 100vw) * 0.03)) 0 auto;
+  width: min(2em, calc(var(--t-chat-width, 100vw) * 0.12));
+  border-radius: 0 9px 9px 0;
+  background: repeating-linear-gradient(180deg, rgba(255, 99, 178, 0.38) 0 2px, transparent 2px 6px);
+  -webkit-mask-image: radial-gradient(ellipse at 100% 50%, #000 0 48%, transparent 50%);
+  mask-image: radial-gradient(ellipse at 100% 50%, #000 0 48%, transparent 50%);
+  content: "";
+  opacity: 0.12;
+  pointer-events: none;
+}
+
+/* White speech bubble with a black lower-left tail and an accent halftone field. */
+.chat-line[data-box-style="comic"] {
+  border: 3px solid #191a1c;
+  border-radius: 15px;
+  margin-block-end: 0.75em;
+  padding: min(0.4em, calc(var(--t-chat-width, 100vw) * 0.15)) min(2.1em, calc(var(--t-chat-width, 100vw) * 0.15)) min(0.4em, calc(var(--t-chat-width, 100vw) * 0.15)) min(0.6em, calc(var(--t-chat-width, 100vw) * 0.15));
+  background: #fffdf6;
+  box-shadow: 2px 3px 0 rgba(25, 26, 28, 0.3);
+}
+
+.chat-line[data-box-style="comic"]::before {
+  position: absolute;
+  z-index: 0;
+  bottom: max(-0.55em, calc(var(--t-chat-width, 100vw) * -0.06));
+  left: min(1.4em, calc(var(--t-chat-width, 100vw) * 0.15));
+  width: min(0.9em, calc(var(--t-chat-width, 100vw) * 0.1));
+  height: min(0.9em, calc(var(--t-chat-width, 100vw) * 0.1));
+  transform: rotate(38deg);
+  border-right: min(0.2em, 2px) solid #191a1c;
+  border-bottom: min(0.2em, 2px) solid #191a1c;
+  border-radius: 0 0 5px 0;
+  background: #fffdf6;
+  content: "";
+}
+
+.chat-line.chat-highlighted[data-box-style="comic"]::before,
+.chat-line.chat-reaction-highlight[data-box-style="comic"]::before {
+  background: inherit;
+}
+
+.chat-line[data-box-style="comic"]::after {
+  position: absolute;
+  z-index: 0;
+  right: min(0.35em, calc(var(--t-chat-width, 100vw) * 0.04));
+  bottom: min(0.25em, calc(var(--t-chat-width, 100vw) * 0.04));
+  width: min(1.4em, calc(var(--t-chat-width, 100vw) * 0.12));
+  height: min(0.7em, calc(var(--t-chat-width, 100vw) * 0.08));
+  background-image: radial-gradient(var(--t-box-accent-mid, #35c8ff) 1.1px, transparent 1.2px);
+  background-size: 0.4em 0.4em;
+  content: "";
+  opacity: 0.14;
+  pointer-events: none;
+}
+
+/* The ticker keeps a flat frame and does not reserve a plate or ornament height. */
+#chat[data-layout="ticker"] .chat-line[data-box-style] {
+  margin-block-start: 0;
+  margin-block-end: 0;
+  border-radius: 0;
+  padding: 0 min(0.2em, calc(var(--t-chat-width, 100vw) * 0.06));
+  clip-path: none;
+  box-shadow: none;
+}
+
+#chat[data-layout="ticker"] .chat-line[data-box-style="neon"],
+#chat[data-layout="ticker"] .chat-line[data-box-style="fenster"] {
+  flex-direction: row;
+  align-items: baseline;
+}
+
+#chat[data-layout="ticker"] .chat-line[data-box-style="hologramm"] {
+  background-color: #0a1922;
+  background-image: none;
+  border-bottom: 1px solid var(--t-box-accent-mid, #35c8ff);
+}
+
+#chat[data-layout="ticker"] .chat-line[data-box-style="neon"] {
+  background: linear-gradient(180deg, #091824, #101722);
+}
+
+#chat[data-layout="ticker"] .chat-line[data-box-style="neon"] .chat-message {
+  order: 0;
+}
+
+#chat[data-layout="ticker"] .chat-line.chat-box-name-plate[data-box-style] .chat-meta {
+  position: static;
+  min-height: 0;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+#chat[data-layout="ticker"] .chat-line[data-box-style]::before,
+#chat[data-layout="ticker"] .chat-line[data-box-style]::after {
+  display: none;
+}
+
+#chat[data-layout="ticker"] .chat-line[data-box-style="terminal"] .chat-name::before {
+  content: none;
+}
+
+#chat[data-layout="ticker"] .chat-line[data-box-style="terminal"] .chat-message::after {
+  content: none;
+}
+
+/* A chat-scope frame occupies the overlay while message rows stay unboxed above it. */
+#chat[data-box-scope="chat"][data-box-style] {
+  isolation: isolate;
+  padding: min(0.8em, calc(var(--t-chat-width, 100vw) * 0.15));
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+
+#chat[data-box-scope="chat"][data-box-style="fenster"] {
+  --t-fenster-title-height: min(2em, calc(var(--t-chat-width, 100vw) * 0.23));
+  padding: calc(var(--t-fenster-title-height) + 3px) min(0.8em, calc(var(--t-chat-width, 100vw) * 0.15)) min(0.8em, calc(var(--t-chat-width, 100vw) * 0.15));
+}
+#chat[data-box-scope="chat"][data-box-style="platine"],
+#chat[data-box-scope="chat"][data-box-style="runenstein"],
+#chat[data-box-scope="chat"][data-box-style="elfenranke"] {
+  padding-inline: min(2em, calc(var(--t-chat-width, 100vw) * 0.15));
+}
+#chat[data-box-scope="chat"][data-box-style="synthwave"] {
+  padding-right: min(2.5em, calc(var(--t-chat-width, 100vw) * 0.15));
+}
+#chat[data-box-scope="chat"][data-box-style="comic"] {
+  padding-bottom: min(2em, calc(var(--t-chat-width, 100vw) * 0.15));
+}
+#chat[data-box-scope="chat"][data-box-style="hud"],
+#chat[data-box-scope="chat"][data-box-style="warnband"] {
+  padding-left: min(1.5em, calc(var(--t-chat-width, 100vw) * 0.15));
+}
+
+#chat[data-box-scope="chat"][data-box-style="custom"] {
+  padding: min(var(--t-box-padding, 8px), calc(var(--t-chat-width, 100vw) * 0.15));
+}
+
+#chat[data-box-scope="chat"][data-box-style] > .chat-box-frame {
+  position: absolute;
+  z-index: 0;
+  inset: 0;
+  display: block;
+  flex: none;
+  box-sizing: border-box;
+  width: auto;
+  height: auto;
+  min-width: 0;
+  min-height: 0;
+  max-width: none;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+}
+
+#chat[data-box-scope="chat"] > .chat-box-frame[data-box-style="neon"] { overflow: visible; }
+
+#chat[data-box-scope="chat"][data-box-style="comic"] > .chat-box-frame {
+  inset-block-end: min(0.9em, calc(var(--t-chat-width, 100vw) * 0.15));
+  overflow: visible;
+  background: #fffdf6;
+}
+
+#chat[data-box-scope="chat"][data-box-style][data-layout="stack"] > .chat-line:not(.chat-box-frame) {
+  position: relative;
+  z-index: 1;
+  width: auto;
+  max-width: 100%;
+  margin-block-start: 0;
+  margin-block-end: var(--t-spacing, 8px);
+  border: 0;
+  border-radius: 0;
+  padding: 0;
+  background-color: transparent;
+  background-image: none;
+  box-shadow: none;
+  clip-path: none;
+  isolation: auto;
+  max-height: calc(100% - var(--t-spacing, 8px));
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+
+#chat[data-box-scope="chat"][data-box-style][data-layout="stack"] > .chat-line:not(.chat-box-frame) .chat-message {
+  flex-basis: auto;
+  max-width: 100%;
+}
+
+#chat[data-box-scope="chat"][data-box-style] > .chat-line.chat-highlighted:not(.chat-box-frame),
+#chat[data-box-scope="chat"][data-box-style] > .chat-line.chat-reaction-highlight:not(.chat-box-frame) {
+  margin-inline: -0.25em;
+  padding: min(0.12em, calc(var(--t-chat-width, 100vw) * 0.04)) min(0.25em, calc(var(--t-chat-width, 100vw) * 0.04));
+}
+
+#chat[data-box-scope="chat"][data-box-style] > .chat-line.chat-highlighted:not(.chat-box-frame),
+#chat[data-box-scope="chat"][data-box-style] > .chat-line.chat-reaction-highlight:not(.chat-box-frame) {
+  background-color: var(--t-highlight-background-color);
+}
+
+#chat[data-box-scope="chat"][data-box-style="fenster"] > .chat-box-frame {
+  padding-top: min(2.1em, calc(var(--t-chat-width, 100vw) * 0.15));
+}
+
+#chat[data-box-scope="chat"][data-box-style="fenster"] > .chat-box-frame.chat-box-name-plate > .chat-meta {
+  width: 100%;
+  max-width: none;
+}
+
+#chat[data-box-scope="chat"][data-box-style="terminal"] > .chat-line[data-box-chat-style="terminal"] .chat-name::before {
+  color: var(--t-box-accent-mid, #35c8ff);
+  content: "> ";
+}
+
+#chat[data-box-scope="chat"][data-box-style="terminal"] > .chat-line.chat-line-newest[data-box-chat-style="terminal"] .chat-message::after {
+  color: var(--t-box-accent-bright, #6ed7ff);
+  content: " █";
+}
+
+#chat[data-box-scope="chat"] .chat-box-frame[data-box-style="comic"]::before {
+  z-index: 1;
+  bottom: max(-0.75em, calc(var(--t-chat-width, 100vw) * -0.06));
+  left: min(1.4em, calc(var(--t-chat-width, 100vw) * 0.15));
+  background: inherit;
+}
+
+.chat-box-figure {
+  position: absolute;
+  z-index: 2;
+  width: min(3em, calc(var(--t-chat-width, 100vw) * 0.15));
+  height: min(3em, calc(var(--t-chat-width, 100vw) * 0.15));
+  object-fit: contain;
+  pointer-events: none;
+}
+
+.chat-box-figure[data-anchor="top-left"] { top: min(0.25em, calc(var(--t-chat-width, 100vw) * 0.04)); left: min(0.25em, calc(var(--t-chat-width, 100vw) * 0.04)); }
+.chat-box-figure[data-anchor="top-right"] { top: min(0.25em, calc(var(--t-chat-width, 100vw) * 0.04)); right: min(0.25em, calc(var(--t-chat-width, 100vw) * 0.04)); }
+.chat-box-figure[data-anchor="bottom-left"] { bottom: min(0.25em, calc(var(--t-chat-width, 100vw) * 0.04)); left: min(0.25em, calc(var(--t-chat-width, 100vw) * 0.04)); }
+.chat-box-figure[data-anchor="bottom-right"] { right: min(0.25em, calc(var(--t-chat-width, 100vw) * 0.04)); bottom: min(0.25em, calc(var(--t-chat-width, 100vw) * 0.04)); }
+.chat-box-figure[data-anchor="left-edge"] { top: 50%; left: min(0.25em, calc(var(--t-chat-width, 100vw) * 0.04)); transform: translateY(-50%); }
+.chat-box-figure[data-anchor="right-edge"] { top: 50%; right: min(0.25em, calc(var(--t-chat-width, 100vw) * 0.04)); transform: translateY(-50%); }
+.chat-box-frame[data-box-figure-visible="false"] .chat-box-figure { display: none; }
+
+#chat[data-layout="ticker"][data-box-scope="chat"][data-box-style] {
+  padding: min(0.2em, calc(var(--t-chat-width, 100vw) * 0.06)) min(0.45em, calc(var(--t-chat-width, 100vw) * 0.1));
+}
+#chat[data-layout="ticker"][data-box-scope="chat"][data-box-style="custom"] {
+  padding: min(var(--t-box-padding, 8px), calc(var(--t-chat-width, 100vw) * 0.15));
+}
+#chat[data-layout="ticker"][data-box-scope="chat"][data-box-style] > .chat-box-frame {
+  position: absolute;
+  border: 1px solid var(--t-box-accent-mid, #35c8ff);
+  border-radius: 0;
+  padding: 0;
+  background: var(--t-box-frame-surface, var(--t-box-surface, #111418));
+  background-image: none;
+  box-shadow: none;
+  clip-path: none;
+  animation: none;
+  white-space: normal;
+}
+#chat[data-layout="ticker"][data-box-scope="chat"][data-box-style] > .chat-box-frame::before,
+#chat[data-layout="ticker"][data-box-scope="chat"][data-box-style] > .chat-box-frame::after,
+#chat[data-layout="ticker"][data-box-scope="chat"][data-box-style] > .chat-box-frame > .chat-meta,
+#chat[data-layout="ticker"][data-box-scope="chat"][data-box-style] > .chat-box-frame > .chat-box-figure {
+  display: none;
+}
+#chat[data-layout="ticker"][data-box-scope="chat"] > .chat-line[data-box-chat-style="terminal"] .chat-name::before,
+#chat[data-layout="ticker"][data-box-scope="chat"] > .chat-line[data-box-chat-style="terminal"] .chat-message::after {
+  content: none;
+}
+
+@media (max-width: 240px) {
+  #chat[data-box-scope="chat"][data-box-style="platine"],
+  #chat[data-box-scope="chat"][data-box-style="runenstein"],
+  #chat[data-box-scope="chat"][data-box-style="elfenranke"] {
+    padding-inline: min(1.44em, calc(var(--t-chat-width, 100vw) * 0.15));
+  }
+  #chat[data-box-scope="chat"][data-box-style="synthwave"] {
+    padding-right: min(2.22em, calc(var(--t-chat-width, 100vw) * 0.15));
+  }
+  #chat[data-box-scope="chat"][data-box-style="comic"] {
+    padding-right: min(2em, calc(var(--t-chat-width, 100vw) * 0.15));
+  }
+  #chat[data-box-scope="chat"][data-box-style="fenster"] {
+    padding-inline: min(0.45em, calc(var(--t-chat-width, 100vw) * 0.15));
+  }
+  #chat[data-box-scope="chat"][data-box-style="synthwave"] > .chat-box-frame::before { width: min(2em, calc(var(--t-chat-width, 100vw) * 0.12)); }
+  #chat[data-box-scope="chat"][data-box-style="comic"] > .chat-box-frame::after { width: min(1.4em, calc(var(--t-chat-width, 100vw) * 0.12)); height: min(0.7em, calc(var(--t-chat-width, 100vw) * 0.08)); }
+  #chat[data-layout="stack"] .chat-line[data-box-style="synthwave"]::before { width: min(2em, calc(var(--t-chat-width, 100vw) * 0.12)); opacity: 0.12; }
+  #chat[data-layout="stack"] .chat-line[data-box-style="comic"]::after { width: min(1.4em, calc(var(--t-chat-width, 100vw) * 0.12)); height: min(0.7em, calc(var(--t-chat-width, 100vw) * 0.08)); }
+  #chat[data-layout="stack"] .chat-line.chat-box-name-plate[data-box-style="fenster"] .chat-meta { margin-inline: max(-0.45em, calc(var(--t-chat-width, 100vw) * -0.15)); }
+  #chat[data-layout="stack"] > .chat-line[data-box-style="platine"],
+  #chat[data-layout="stack"] > .chat-line[data-box-style="runenstein"],
+  #chat[data-layout="stack"] > .chat-line[data-box-style="elfenranke"] { padding-inline: min(1.44em, calc(var(--t-chat-width, 100vw) * 0.15)); }
+}
+
+/* Studio cards use these same box rules without importing overlay document styles. */
+.chat-line.box-style-sample {
+  display: flex;
+  width: 100%;
+  max-width: 100%;
+  min-height: 32px;
+  font-size: 12px;
+  line-height: 1.3;
+  transition: none;
+}
+
+.chat-box-frame { font-family: var(--t-box-font, var(--t-font-family, Arial, sans-serif)); }
+
+.chat-line.box-style-sample .chat-meta {
+  flex-wrap: nowrap;
+  gap: 0 0.2em;
+  max-width: 52%;
+  min-width: 0;
+  font-size: 0.9em;
+  line-height: 1.2;
+}
+
+.chat-line.box-style-sample .chat-badges {
+  display: inline-flex;
+  flex-wrap: nowrap;
+}
+
+.chat-line.box-style-sample .chat-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.chat-line.box-style-sample .chat-message {
+  min-width: 0;
+  font-size: 12px;
+  line-height: 1.3;
+  white-space: nowrap;
+}
+
+/* Highlight paint remains the visible surface above each theme's normal fill. */
+.chat-line.chat-highlighted[data-box-style],
+.chat-line.chat-reaction-highlight[data-box-style] {
+  background-image: none;
+  box-shadow: none;
+}
+
+.chat-line.chat-highlighted.chat-box-name-plate[data-box-style] .chat-meta,
+.chat-line.chat-reaction-highlight.chat-box-name-plate[data-box-style] .chat-meta {
+  border-color: var(--t-highlight-text-color, #17181b);
+  background: var(--t-highlight-background-color, #ffe680);
+  color: var(--t-highlight-text-color, #17181b);
+  box-shadow: none;
+}
+
+.chat-line.chat-highlighted[data-box-style="stick"]::before,
+.chat-line.chat-highlighted[data-box-style="synthwave"]::before,
+.chat-line.chat-highlighted[data-box-style="runenstein"]::before,
+.chat-line.chat-highlighted[data-box-style="runenstein"]::after,
+.chat-line.chat-highlighted[data-box-style="tech"]::before,
+.chat-line.chat-highlighted[data-box-style="hud"]::after,
+.chat-line.chat-highlighted[data-box-style="fenster"] .chat-meta::after {
+  display: none;
+}
+
+.chat-line.chat-highlighted[data-box-style="neon"],
+.chat-line.chat-reaction-highlight[data-box-style="neon"] {
+  background-color: transparent !important;
+}
+
+.chat-line.chat-highlighted[data-box-style="neon"] .chat-name,
+.chat-line.chat-reaction-highlight[data-box-style="neon"] .chat-name,
+.chat-line.chat-highlighted[data-box-style="hologramm"] .chat-name,
+.chat-line.chat-reaction-highlight[data-box-style="hologramm"] .chat-name,
+.chat-line.chat-highlighted[data-box-style="terminal"] .chat-name,
+.chat-line.chat-reaction-highlight[data-box-style="terminal"] .chat-name {
+  filter: none;
+  text-shadow: none;
+}
+
+.chat-line.chat-highlighted[data-box-style="platine"]::after,
+.chat-line.chat-reaction-highlight[data-box-style="platine"]::after,
+.chat-line.chat-highlighted[data-box-style="elfenranke"]::before,
+.chat-line.chat-reaction-highlight[data-box-style="elfenranke"]::before {
+  background-color: var(--t-highlight-text-color, #17181b);
+}
+
+.chat-line.chat-highlighted[data-box-style="neon"]::before,
+.chat-line.chat-reaction-highlight[data-box-style="neon"]::before {
+  border-color: var(--t-highlight-text-color, #17181b);
+  background: var(--t-highlight-background-color, #ffe680);
+  box-shadow: none;
+}
+
+#chat[data-layout="ticker"] .chat-line.chat-highlighted[data-box-style],
+#chat[data-layout="ticker"] .chat-line.chat-reaction-highlight[data-box-style] {
+  background-image: none;
+}
+
+#chat[data-layout="ticker"] .chat-line.chat-highlighted[data-box-style="neon"],
+#chat[data-layout="ticker"] .chat-line.chat-reaction-highlight[data-box-style="neon"] {
+  background: var(--t-highlight-background-color, #ffe680) !important;
+}

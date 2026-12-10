@@ -12,7 +12,7 @@ describe("file feature flags", () => {
 
   it("covers every enabled theme group and explicitly excludes disabled Reactions", () => {
     expect(SETTINGS_TABS.map((tab) => tab.id)).toEqual([
-      "appearance", "layout", "messages", "emotes-effects", "filters",
+      "appearance", "layout", "messages", "boxes", "emotes-effects", "filters",
     ]);
     const tabGroups = new Set<ThemeUiGroup>(SETTINGS_TABS.flatMap((tab) => tab.groups));
     const groupsWithFields = new Set(Object.values(THEME_FIELDS).map((field) => field.ui.group));
