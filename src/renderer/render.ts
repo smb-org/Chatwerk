@@ -15,6 +15,7 @@ import { BoundedTickerQueue } from "./ticker-queue";
 import type { CommonMessage, IrcEvent } from "./irc-parse";
 import { parseReactionEvent } from "./irc-parse";
 import { splitMessage, type EmoteLookup, type MessagePart } from "./emotes";
+import { parseTwitchGifs } from "./gifs";
 import { createReactionEffects, type HypeTrainReactionMessage } from "./reactions";
 import { isAllowedImageUrl } from "../shared/hosts";
 import type { BadgeLookup } from "./badges";
@@ -178,6 +179,7 @@ export function createChatRenderer(options: ChatRendererOptions): ChatRenderer {
     root.dataset.motion = theme.motion;
     root.dataset.heightLimited = theme.layout === "stack" && theme.maxChatHeight > 0 ? "true" : "false";
     root.dataset.panelEnabled = String(theme.panelEnabled);
+    root.style.setProperty("--t-gif-height", `${theme.gifHeight}em`);
     if (!providerSettingsDeferred) {
       options.emotes?.setProviderEnabled("7TV", theme.emotes7tv);
       options.emotes?.setProviderEnabled("BTTV", theme.emotesBttv);
@@ -192,7 +194,10 @@ export function createChatRenderer(options: ChatRendererOptions): ChatRenderer {
     for (const provider of ["badgesBttv", "badgesFfz", "badgesChatterino", "badgesHomies"] as const) {
       options.thirdPartyBadges?.setEnabled(provider, theme.showBadges && theme[provider]);
     }
-    for (const line of lines) applyLineThemeClasses(line.node, theme);
+    for (const line of lines) {
+      applyLineThemeClasses(line.node, theme);
+      syncGifRowClass(line.node, line.message, theme.layout);
+    }
     for (const [name, value] of Object.entries(themeCssVariables(theme))) root.style.setProperty(name, value);
     root.style.setProperty("--t-row-background", themeRowBackground(theme));
     root.style.setProperty("--t-panel-background", themePanelBackground(theme));
@@ -833,6 +838,7 @@ export function createChatRenderer(options: ChatRendererOptions): ChatRenderer {
       const previousLayout = theme.layout;
       const previousMotion = theme.motion;
       const previousNeverFade = theme.neverFade;
+      const previousShowGifs = theme.showGifs;
       if (previousLayout !== nextTheme.layout) changeLayout(nextTheme.layout);
       else if (previousLayout === "ticker" && previousMotion !== nextTheme.motion) {
         changeLayout("stack");
@@ -848,6 +854,7 @@ export function createChatRenderer(options: ChatRendererOptions): ChatRenderer {
       if (theme.layout === "ticker" && tickerActive && theme.motion === "none") scheduleFlush();
       if (theme.layout === "ticker" && !tickerActive && tickerQueue.size > 0) scheduleFlush();
       if (theme.layout === "stack" && pending.length > 0) scheduleFlush();
+      if (previousShowGifs !== theme.showGifs) refreshGifVisibility();
     },
     setChannels(channels) {
       activeChannels = normalizeChannels(channels);
@@ -945,6 +952,7 @@ export function createChatRenderer(options: ChatRendererOptions): ChatRenderer {
       row.appendChild(metadata);
       row.appendChild(message);
     }
+    syncGifRowClass(row, message, config.layout);
     const record: RenderedLine = {
       node: row,
       message,
@@ -996,6 +1004,7 @@ export function createChatRenderer(options: ChatRendererOptions): ChatRenderer {
       if (!hasNewEmoteCoverage(line.messageParts, parts)) continue;
       line.message.replaceChildren();
       appendMessageParts(line.message, parts, theme, isGigantified(line.event));
+      syncGifRowClass(line.node, line.message, theme.layout);
       line.messageParts = parts;
       remeasureTickerWidth(line);
       watchLineImages(line.node);
@@ -1012,7 +1021,22 @@ export function createChatRenderer(options: ChatRendererOptions): ChatRenderer {
       if (JSON.stringify(line.messageParts) === JSON.stringify(parts)) continue;
       line.message.replaceChildren();
       appendMessageParts(line.message, parts, theme, isGigantified(line.event));
+      syncGifRowClass(line.node, line.message, theme.layout);
       line.messageParts = parts;
+      remeasureTickerWidth(line);
+      watchLineImages(line.node);
+      changed = true;
+    }
+    if (changed) scheduleHeightPrune();
+  }
+
+  function refreshGifVisibility(): void {
+    let changed = false;
+    for (const line of lines) {
+      if (!line.messageParts.some((part) => part.type === "gif")) continue;
+      line.message.replaceChildren();
+      appendMessageParts(line.message, line.messageParts, theme, isGigantified(line.event));
+      syncGifRowClass(line.node, line.message, theme.layout);
       remeasureTickerWidth(line);
       watchLineImages(line.node);
       changed = true;
@@ -1147,7 +1171,13 @@ function splitEventMessage(
   const includeProviderEmotes = !foreignRoom;
   const roomId = emoteRoomIdFor(event);
   const lookup = event.tags["chatwerk-sample"] === "1" ? sampleEmotes ?? emotes : emotes;
-  return splitMessage(event.text || event.tags["system-msg"] || "", event.emotes, lookup, includeProviderEmotes, roomId);
+  const rawText = event.text || event.tags["system-msg"] || "";
+  const actionPrefix = "\u0001ACTION ";
+  const text = rawText.startsWith(actionPrefix) && rawText.endsWith("\u0001")
+    ? rawText.slice(actionPrefix.length, -1)
+    : rawText;
+  const gifs = parseTwitchGifs(event.tags.gifs, text, event.tags["chatwerk-sample"] === "1");
+  return splitMessage(text, event.emotes, lookup, includeProviderEmotes, roomId, gifs);
 }
 
 function emoteRoomIdFor(event: CommonMessage): string | undefined {
@@ -1160,6 +1190,29 @@ function appendMessageParts(message: HTMLElement, parts: MessagePart[], theme: T
   for (const part of parts) {
     if (part.type === "text") {
       message.appendChild(document.createTextNode(part.value));
+    } else if (part.type === "gif") {
+      if (!theme.showGifs) {
+        message.appendChild(document.createTextNode(part.name));
+        continue;
+      }
+      const slot = document.createElement("span");
+      slot.setAttribute("class", "chat-gif-slot");
+      const image = document.createElement("img");
+      image.setAttribute("class", "chat-gif");
+      image.setAttribute("data-chatwerk-gif", "true");
+      image.setAttribute("src", part.url);
+      image.setAttribute("alt", part.name);
+      image.setAttribute("decoding", "async");
+      image.addEventListener("error", () => {
+        if (slot.parentNode) slot.replaceWith(document.createTextNode(part.name));
+        const row = message.closest<HTMLElement>(".chat-line");
+        if (row) {
+          const layout = row.closest<HTMLElement>("#chat")?.dataset.layout === "ticker" ? "ticker" : "stack";
+          syncGifRowClass(row, message, layout);
+        }
+      }, { once: true });
+      slot.appendChild(image);
+      message.appendChild(slot);
     } else if (isAllowedImageUrl(part.url)) {
       const image = document.createElement("img");
       image.setAttribute("class", "chat-emote");
@@ -1214,7 +1267,9 @@ function emoteCoverage(parts: MessagePart[]): Array<{ start: number; end: number
       offset += part.value.length;
       continue;
     }
-    const end = offset + part.name.length + (part.overlays?.reduce((total, overlay) => total + overlay.name.length, 0) ?? 0);
+    const end = offset + part.name.length + (part.type === "emote"
+      ? part.overlays?.reduce((total, overlay) => total + overlay.name.length, 0) ?? 0
+      : 0);
     ranges.push({ start: offset, end });
     offset = end;
   }
@@ -1303,6 +1358,10 @@ function setEmoteImageHeight(image: HTMLImageElement, theme: ThemeConfig, gigant
   image.style.setProperty("height", `${height}px`);
   image.style.setProperty("width", image.classList.contains("chat-emote-overlay") ? "100%" : "auto");
   image.style.setProperty("vertical-align", "middle");
+}
+
+function syncGifRowClass(row: HTMLElement, message: HTMLElement, layout: ThemeConfig["layout"]): void {
+  row.classList.toggle("chat-has-gif", layout === "stack" && message.querySelector("img.chat-gif") !== null);
 }
 
 function isGigantified(event: CommonMessage): boolean {

@@ -15,7 +15,7 @@ test("Studio quiet sample renders bundled badges, a paint and emotes with extern
   await page.goto("/studio");
 
   const chat = page.frameLocator("#studio-preview").locator("#chat");
-  await expect(chat.locator(".chat-line")).toHaveCount(10);
+  await expect(chat.locator(".chat-line")).toHaveCount(9);
   const badge = chat.locator("img.chat-badge").first();
   const paintedName = chat.locator(".chat-name-painted").first();
   const emote = chat.locator("img.chat-emote").first();

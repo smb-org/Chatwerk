@@ -47,6 +47,13 @@ describe("Studio translations", () => {
     expect(load("de").fullHeight).toBe("Volle Höhe");
   });
 
+  it("localizes Twitch GIF controls in English and German", () => {
+    expect(load("en").fieldShowGifs).toBe("Show Twitch GIFs");
+    expect(load("de").fieldShowGifs).toBe("Twitch-GIFs anzeigen");
+    expect(load("en").fieldGifHeight).toBe("GIF height");
+    expect(load("de").fieldGifHeight).toBe("GIF-Höhe");
+  });
+
   it("translates every new ChatIS display option in both languages", () => {
     for (const key of [
       "fieldTextShadow", "fieldSmallCaps", "fieldNameOnOwnLine", "fieldHideNames", "fieldBadgesHomies", "fieldReadableNames",

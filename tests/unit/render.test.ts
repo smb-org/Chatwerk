@@ -27,6 +27,104 @@ function rect(top: number, height: number, width: number): DOMRect {
 }
 
 describe("text renderer", () => {
+  it("renders Twitch GIFs as safe images while preserving surrounding text", () => {
+    const url = "https://media4.giphy.com/media/one.gif?cid=a,b&ep=v1_gifs&rid=x.gif";
+    const renderer = createChatRenderer({ root, theme: DEFAULTS, scheduler: (callback) => { callback(); return 1; } });
+    renderer.handle(parseIrcLine(`@id=gif-message;gifs=0-2|one|${url} :viewer!viewer@host PRIVMSG #room :GIF after`)!);
+
+    const message = root.querySelector<HTMLElement>(".chat-message")!;
+    const image = message.querySelector<HTMLImageElement>("img.chat-gif")!;
+    expect(image.getAttribute("src")).toBe(url);
+    expect(image.alt).toBe("GIF");
+    expect(message.textContent).toBe(" after");
+    expect(root.style.getPropertyValue("--t-gif-height")).toBe("6em");
+    expect(message.querySelector(".chat-gif-slot")?.hasAttribute("style")).toBe(false);
+    expect(message.closest(".chat-line")?.classList.contains("chat-has-gif")).toBe(true);
+    renderer.dispose();
+  });
+
+  it("updates GIF visibility and reserved height on rows already on screen", () => {
+    const renderer = createChatRenderer({ root, theme: DEFAULTS, scheduler: (callback) => { callback(); return 1; } });
+    renderer.handle(parseIrcLine("@id=live-gif;gifs=0-2|one|https://media4.giphy.com/one.gif :viewer!viewer@host PRIVMSG #room :GIF after")!);
+
+    expect(root.style.getPropertyValue("--t-gif-height")).toBe("6em");
+    expect(root.querySelector(".chat-line")?.classList.contains("chat-has-gif")).toBe(true);
+    renderer.setTheme({ ...DEFAULTS, showGifs: false, gifHeight: 10 });
+    expect(root.querySelector("img.chat-gif")).toBeNull();
+    expect(root.querySelector(".chat-message")?.textContent).toBe("GIF after");
+    expect(root.querySelector(".chat-line")?.classList.contains("chat-has-gif")).toBe(false);
+    renderer.setTheme({ ...DEFAULTS, gifHeight: 10 });
+    expect(root.style.getPropertyValue("--t-gif-height")).toBe("10em");
+    expect(root.querySelector(".chat-line")?.classList.contains("chat-has-gif")).toBe(true);
+    renderer.dispose();
+  });
+
+  it("restores the replaced text when a Twitch GIF image fails", () => {
+    const renderer = createChatRenderer({ root, theme: DEFAULTS, scheduler: (callback) => { callback(); return 1; } });
+    renderer.handle(parseIrcLine("@id=failed-gif;gifs=0-2|one|https://media4.giphy.com/one.gif :viewer!viewer@host PRIVMSG #room :GIF after")!);
+    root.querySelector("img.chat-gif")!.dispatchEvent(new dom.window.Event("error"));
+
+    expect(root.querySelector("img.chat-gif")).toBeNull();
+    expect(root.querySelector(".chat-message")?.textContent).toBe("GIF after");
+    expect(root.querySelector(".chat-line")?.classList.contains("chat-has-gif")).toBe(false);
+    renderer.dispose();
+  });
+
+  it("renders Twitch GIFs inline at text height in ticker layout", () => {
+    const renderer = createChatRenderer({
+      root,
+      theme: { ...DEFAULTS, layout: "ticker", motion: "none" },
+      scheduler: (callback) => { callback(); return 1; },
+    });
+    renderer.handle(parseIrcLine("@id=ticker-gif;gifs=0-2|one|https://media4.giphy.com/one.gif :viewer!viewer@host PRIVMSG #room :GIF after")!);
+
+    expect(root.dataset.layout).toBe("ticker");
+    expect(root.querySelector(".ticker-static .chat-gif-slot")?.hasAttribute("style")).toBe(false);
+    expect(root.querySelector(".chat-line")?.classList.contains("chat-has-gif")).toBe(false);
+    expect(root.querySelector("img.chat-gif")).not.toBeNull();
+    renderer.dispose();
+  });
+
+  it("keeps GIF rows inside maxChatHeight pruning and moderation removal", () => {
+    vi.spyOn(dom.window.HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+      if (this === root) return rect(0, 100, 400);
+      if (!this.classList.contains("chat-line")) return rect(0, 0, 0);
+      const rows = [...root.querySelectorAll<HTMLElement>(".chat-line")];
+      const index = rows.indexOf(this);
+      const height = this.querySelector("img.chat-gif") ? 250 : 60;
+      const total = rows.reduce((sum, row) => sum + (row.querySelector("img.chat-gif") ? 250 : 60), 0);
+      const before = rows.slice(0, index).reduce((sum, row) => sum + (row.querySelector("img.chat-gif") ? 250 : 60), 0);
+      return rect(100 - total + before, height, 400);
+    });
+    const renderer = createChatRenderer({
+      root,
+      theme: { ...DEFAULTS, maxChatHeight: 100 },
+      scheduler: (callback) => { callback(); return 1; },
+    });
+    renderer.handle(parseIrcLine("@id=old :viewer!viewer@host PRIVMSG #room :old")!);
+    renderer.handle(parseIrcLine("@id=gif-row;room-id=10;gifs=0-2|one|https://media4.giphy.com/one.gif :viewer!viewer@host PRIVMSG #room :GIF")!);
+
+    expect(root.dataset.heightLimited).toBe("true");
+    expect(root.querySelectorAll(".chat-line")).toHaveLength(1);
+    expect(root.querySelector("img.chat-gif")).not.toBeNull();
+    expect(root.getBoundingClientRect().height).toBe(100);
+
+    renderer.handle(parseIrcLine("@room-id=10;target-msg-id=gif-row :tmi.twitch.tv CLEARMSG #room :GIF")!);
+    expect(root.querySelector("img.chat-gif")).toBeNull();
+    expect(root.querySelectorAll(".chat-line")).toHaveLength(1);
+    expect(root.textContent).toContain("old");
+    renderer.dispose();
+  });
+
+  it("uses the visible ACTION body for Twitch GIF positions", () => {
+    const renderer = createChatRenderer({ root, theme: DEFAULTS, scheduler: (callback) => { callback(); return 1; } });
+    renderer.handle(parseIrcLine("@id=action-gif;gifs=0-2|one|https://media4.giphy.com/one.gif :viewer!viewer@host PRIVMSG #room :\u0001ACTION GIF after\u0001")!);
+
+    expect(root.querySelector<HTMLImageElement>("img.chat-gif")?.alt).toBe("GIF");
+    expect(root.querySelector(".chat-message")?.textContent).toBe(" after");
+    renderer.dispose();
+  });
+
   it("refreshes backlog rows when channel emotes arrive for messages without a room id", () => {
     let publishChannelEmotes!: (assets: EmoteAsset[]) => void;
     const emotes = createEmoteLookup({ providers: [{
@@ -1662,6 +1760,22 @@ describe("text renderer", () => {
     expect(meta.querySelector(".chat-badges")).not.toBeNull();
     expect(meta.querySelector(".chat-name")?.textContent).toBe("Viewer");
     expect(message.querySelector(".chat-emote")).not.toBeNull();
+    expect([...line.children].map((child) => child.className)).toEqual(lineOrder === "name-first"
+      ? ["chat-meta", "chat-message"]
+      : ["chat-message", "chat-meta"]);
+    renderer.dispose();
+  });
+
+  it.each(["name-first", "message-first"] as const)("keeps a GIF row's message after its name metadata in %s order", (lineOrder) => {
+    const renderer = createChatRenderer({
+      root,
+      theme: { ...DEFAULTS, lineOrder },
+      scheduler: (callback) => callback(),
+    });
+    renderer.handle(parseIrcLine("@id=gif-order;gifs=0-2|one|https://media4.giphy.com/one.gif :viewer!viewer@host PRIVMSG #room :GIF")!);
+
+    const line = root.querySelector<HTMLElement>(".chat-line")!;
+    expect(line.classList.contains("chat-has-gif")).toBe(true);
     expect([...line.children].map((child) => child.className)).toEqual(lineOrder === "name-first"
       ? ["chat-meta", "chat-message"]
       : ["chat-message", "chat-meta"]);

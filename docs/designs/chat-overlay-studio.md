@@ -116,6 +116,8 @@ Probebühne: Die Studio-Vorschau spielt lokal generierte Szenarien ab ("Quiet ch
 
 IRC mit Reconnect und Backoff (ChatIS-Issue #27), 7TV inklusive EventAPI und Paints, BTTV, FFZ, Twitch-Emotes und -Badges, `CLEARMSG` und `CLEARCHAT`, Bot-Filter, Kennzeichnung der Quelle bei Shared Chat.
 
+Twitch-GIFs aus dem `gifs`-Tag ersetzen den markierten Textbereich. Das Theme steuert ihre Anzeige und Höhe; bei Ladefehlern bleibt der Text sichtbar.
+
 Pronomen kommen nicht von Twitch, sondern von der Drittanbieter-API `pronouns.alejo.io`, mit Cache pro Nutzer im Browser. CORS, Rate-Limits und Nutzungsbedingungen prüft Schritt 1. Passt etwas davon nicht, startet das Overlay ohne Pronomen. Das Theme steuert nur Anzeige und Position.
 
 Aus den offenen ChatIS-Issues direkt über Theme-Werte: freie Schriftgröße, Abstände, Reihenfolge.

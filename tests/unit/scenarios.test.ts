@@ -25,6 +25,7 @@ describe("Studio rehearsal scenarios", () => {
 
   it("includes supported visual examples and the requested action tag in the quiet sample", () => {
     const quiet = createScenarioMessages("quiet", "sample");
+    const studioQuiet = createScenarioMessages("quiet", "sample", true);
     const bits = createScenarioMessages("bits", "sample");
 
     expect(quiet.some((message) => message.badges.some((badge) => badge.name === "broadcaster"))).toBe(true);
@@ -35,6 +36,14 @@ describe("Studio rehearsal scenarios", () => {
     expect(quiet.some((message) => !message.text.includes(" ") && message.text.length > 100)).toBe(true);
     expect(quiet.some((message) => message.tags["message-type"] === "action")).toBe(true);
     expect(quiet.some((message) => message.tags["msg-id"] === "highlighted-message")).toBe(true);
+    expect(quiet.some((message) => message.tags.gifs !== undefined)).toBe(false);
+    expect(studioQuiet.filter((message) => message.tags.gifs !== undefined)).toHaveLength(1);
+    expect(studioQuiet.find((message) => message.tags.gifs !== undefined)).toMatchObject({
+      tags: { "chatwerk-sample": "1", "user-id": "7100006", gifs: "0-26|sample-gif|/assets/samples/twitch-emote.svg" },
+      text: "[Happy dance GIF by sample]",
+    });
+    expect(studioQuiet.find((message) => message.tags["user-id"] === "7100007")?.text)
+      .toBe("Thanks for the highlighted reward message!");
     expect(quiet.some((message) => message.text === "Cheer250 let's go!")).toBe(true);
     expect(quiet.every((message) => message.tags.bits === undefined)).toBe(true);
     expect(bits[0]?.tags.bits).toBe("250");

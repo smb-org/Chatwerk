@@ -159,12 +159,14 @@ describe("deployment headers", () => {
       const images = policy.split("img-src ")[1]?.split(";")[0] ?? "";
       for (const origin of ALLOWED_CONNECT_ORIGINS) expect(connect).toContain(origin);
       for (const host of ALLOWED_IMAGE_HOSTS) expect(images).toContain(`https://${host}`);
+      expect(images).toContain("https://*.giphy.com");
     }
     const studioPolicy = builtRules.get("/studio*")?.find((line) => line.startsWith("Content-Security-Policy:")) ?? "";
     const studioConnect = studioPolicy.split("connect-src ")[1]?.split(";")[0] ?? "";
     const studioImages = studioPolicy.split("img-src ")[1]?.split(";")[0] ?? "";
     for (const origin of ALLOWED_CONNECT_ORIGINS) expect(studioConnect).toContain(origin);
     for (const host of ALLOWED_IMAGE_HOSTS) expect(studioImages).toContain(`https://${host}`);
+    expect(studioImages).not.toContain("https://*.giphy.com");
     expect(ALLOWED_CONNECT_ORIGINS).toContain("https://api.chatterino.com");
     expect(ALLOWED_CONNECT_ORIGINS).toContain("https://chatterinohomies.com");
     expect(ALLOWED_CONNECT_ORIGINS).toContain("https://recent-messages.robotty.de");
@@ -175,6 +177,10 @@ describe("deployment headers", () => {
       const policy = headersForPath(path).filter((line) => line.startsWith("Content-Security-Policy:")).join(" ");
       for (const origin of ALLOWED_CONNECT_ORIGINS) expect(policy).not.toContain(origin);
       for (const host of ALLOWED_IMAGE_HOSTS) expect(policy).not.toContain(`https://${host}`);
+    }
+    for (const path of ["/studio", "/studio.html", "/admin", "/export.html"]) {
+      expect(headerValues(headersForPath(path), "Content-Security-Policy").join(" "), path)
+        .not.toContain("https://*.giphy.com");
     }
   });
 
