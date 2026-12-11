@@ -16,10 +16,10 @@
   min-width: 0;
   border: 0;
   border-radius: 0;
-  padding-block-start: calc(var(--paint-message-overhang-top, 0em) + var(--paint-message-inner-top, 0.45em));
-  padding-block-end: calc(var(--paint-message-overhang-bottom, 0em) + var(--paint-message-inner-bottom, 0.45em));
-  padding-inline-start: var(--paint-message-left, 0.75em);
-  padding-inline-end: var(--paint-message-right, 0.75em);
+  padding-block-start: calc(var(--paint-message-overhang-top, 0em) + var(--paint-message-inner-top, 0.45em) + var(--t-box-line-padding, 0px));
+  padding-block-end: calc(var(--paint-message-overhang-bottom, 0em) + var(--paint-message-inner-bottom, 0.45em) + var(--t-box-line-padding, 0px));
+  padding-inline-start: calc(var(--paint-message-left, 0.75em) + var(--t-box-line-padding, 0px));
+  padding-inline-end: calc(var(--paint-message-right, 0.75em) + var(--t-box-line-padding, 0px));
   background-color: transparent;
   overflow: visible;
   isolation: isolate;
@@ -155,30 +155,42 @@
 
 /* One shared chat frame, with message rows kept three quarters of an em inside its border. */
 #chat[data-box-scope="chat"][data-box-painted="true"][data-layout="stack"] {
-  padding: calc(var(--paint-chat-top, calc(1px + 0.75em - 0.4em)) + 0.4em)
-    var(--paint-chat-right, calc(1px + 0.75em))
-    calc(var(--paint-chat-bottom, 1px) + var(--paint-chat-bottom-padding, 0.75em))
-    var(--paint-chat-left, calc(1px + 0.75em));
+  padding: calc(var(--paint-chat-top, calc(1px + 0.75em - 0.4em)) + 0.4em + max(0px, var(--t-box-pad-delta, 0px)))
+    max(0px, calc(var(--paint-chat-right, calc(1px + 0.75em)) + var(--t-box-pad-delta, 0px)))
+    calc(var(--paint-chat-bottom, 1px) + var(--paint-chat-bottom-padding, 0.75em) + max(0px, var(--t-box-pad-delta, 0px)))
+    max(0px, calc(var(--paint-chat-left, calc(1px + 0.75em)) + var(--t-box-pad-delta, 0px)));
 }
 
 #chat[data-box-scope="chat"][data-box-painted="true"][data-layout="stack"] > .chat-line:not(.chat-box-frame) { flex-wrap: wrap; }
 #chat[data-box-scope="chat"][data-box-painted="true"][data-layout="stack"] > .chat-line.chat-name-own-line { flex-wrap: nowrap; }
 
+/* Line padding is the inset of every message row, in both scopes. */
+#chat[data-box-scope="chat"][data-box-painted="true"][data-layout="stack"] > .chat-line:not(.chat-box-frame) {
+  padding: var(--t-box-line-padding, 0px);
+}
+
 #chat[data-box-scope="chat"][data-box-painted="true"][data-layout="stack"] > .chat-line[data-paint-column~="left"] {
-  padding-inline-start: var(--paint-chat-column-left, 0px);
+  padding-inline-start: calc(var(--paint-chat-column-left, 0px) + var(--t-box-line-padding, 0px));
 }
 
 #chat[data-box-scope="chat"][data-box-painted="true"][data-layout="stack"] > .chat-line[data-paint-column~="right"] {
-  padding-inline-end: var(--paint-chat-column-right, 0px);
+  padding-inline-end: calc(var(--paint-chat-column-right, 0px) + var(--t-box-line-padding, 0px));
 }
 
 #chat[data-box-scope="chat"][data-box-painted="true"][data-layout="stack"] > .chat-line.chat-highlighted:not(.chat-role-channels):not(.chat-box-frame),
 #chat[data-box-scope="chat"][data-box-painted="true"][data-layout="stack"] > .chat-line.chat-reaction-highlight:not(.chat-box-frame) {
   margin-inline: max(-0.25em, calc(0px - min(var(--t-box-padding, 8px), min(0.25em, calc(var(--t-chat-width, 100vw) * 0.04)))));
-  padding-block: min(0.12em, calc(var(--t-chat-width, 100vw) * 0.04));
-  padding-inline-start: max(var(--paint-chat-column-left, 0px), min(var(--t-box-padding, 8px), min(0.25em, calc(var(--t-chat-width, 100vw) * 0.04))));
-  padding-inline-end: max(var(--paint-chat-column-right, 0px), min(var(--t-box-padding, 8px), min(0.25em, calc(var(--t-chat-width, 100vw) * 0.04))));
+  padding-block: calc(min(0.12em, calc(var(--t-chat-width, 100vw) * 0.04)) + var(--t-box-line-padding, 0px));
+  padding-inline-start: calc(max(var(--paint-chat-column-left, 0px), min(var(--t-box-padding, 8px), min(0.25em, calc(var(--t-chat-width, 100vw) * 0.04)))) + var(--t-box-line-padding, 0px));
+  padding-inline-end: calc(max(var(--paint-chat-column-right, 0px), min(var(--t-box-padding, 8px), min(0.25em, calc(var(--t-chat-width, 100vw) * 0.04)))) + var(--t-box-line-padding, 0px));
 }
+
+/* A highlight must not pull its text into a figure column, so it keeps that side flush. */
+#chat[data-box-scope="chat"][data-box-painted="true"][data-layout="stack"] > .chat-line.chat-highlighted[data-paint-column~="left"]:not(.chat-role-channels):not(.chat-box-frame),
+#chat[data-box-scope="chat"][data-box-painted="true"][data-layout="stack"] > .chat-line.chat-reaction-highlight[data-paint-column~="left"]:not(.chat-box-frame) { margin-inline-start: 0; }
+
+#chat[data-box-scope="chat"][data-box-painted="true"][data-layout="stack"] > .chat-line.chat-highlighted[data-paint-column~="right"]:not(.chat-role-channels):not(.chat-box-frame),
+#chat[data-box-scope="chat"][data-box-painted="true"][data-layout="stack"] > .chat-line.chat-reaction-highlight[data-paint-column~="right"]:not(.chat-box-frame) { margin-inline-end: 0; }
 
 #chat[data-box-scope="chat"][data-layout="stack"] > .chat-box-frame[data-box-painted="true"] {
   overflow: visible;
@@ -199,8 +211,8 @@
 
 #chat[data-box-scope="chat"][data-layout="stack"] > .chat-box-frame[data-box-painted="true"]::before {
   inset: 1px 1px var(--paint-chat-bottom, 1px);
-  border: 1.5px solid var(--paint-line, #7d8c98);
-  border-radius: 0.35em;
+  border: var(--t-box-own-border-width, 1.5px) solid var(--paint-line, #7d8c98);
+  border-radius: var(--t-box-own-radius, 0.35em);
   background: var(--paint-surface, #151b26);
 }
 
@@ -218,7 +230,7 @@
 }
 
 #chat[data-box-scope="chat"][data-layout="stack"] > .chat-box-frame[data-box-painted="true"][data-paint-frame="soft"]::before,
-#chat[data-box-scope="chat"][data-layout="stack"] > .chat-box-frame[data-box-painted="true"][data-paint-frame="soft"]::after { border-radius: 0.9em; }
+#chat[data-box-scope="chat"][data-layout="stack"] > .chat-box-frame[data-box-painted="true"][data-paint-frame="soft"]::after { border-radius: var(--t-box-own-radius, 0.9em); }
 
 #chat[data-box-scope="chat"][data-layout="stack"] > .chat-box-frame[data-box-painted="true"][data-paint-frame="ornate"]::after { border-style: dotted; }
 
@@ -246,15 +258,19 @@
   box-shadow: inset 0 0 0 1px var(--t-box-accent-mid, var(--paint-detail));
 }
 
+/* Top figures are sized by the same variable that reserves their space above the messages. */
 .chat-box-frame[data-box-painted="true"] > .chat-box-figure {
   position: absolute;
   z-index: 2;
-  width: clamp(72px, 26vw, 170px);
-  height: clamp(72px, 26vw, 170px);
+  width: var(--paint-chat-top, clamp(72px, 26vw, 170px));
+  height: var(--paint-chat-top, clamp(72px, 26vw, 170px));
   object-fit: contain;
 }
 
 .chat-box-frame[data-box-painted="true"] > .chat-box-figure[data-anchor="top-left"] { top: 0; left: 0; }
+.chat-box-frame[data-box-style="kirschzweig"] > .chat-box-figure[data-anchor="top-left"],
+.chat-box-frame[data-box-style="bluetengirlande"] > .chat-box-figure[data-anchor="top-left"],
+.chat-box-frame[data-box-style="weihnachten"] > .chat-box-figure[data-anchor="top-left"] { left: min(0.28em, 6px); }
 .chat-box-frame[data-box-painted="true"] > .chat-box-figure[data-anchor="top-right"],
 .chat-box-frame[data-box-painted="true"] > .chat-box-figure[data-anchor="top-strip-right"] { top: 0; right: 0; }
 .chat-box-frame[data-box-painted="true"] > .chat-box-figure[data-anchor="left-edge"] { top: 0; left: 0; transform: none; }
@@ -262,8 +278,8 @@
 
 .chat-box-frame[data-box-painted="true"] > .chat-box-figure[data-anchor="bottom-left"],
 .chat-box-frame[data-box-painted="true"] > .chat-box-figure[data-anchor="bottom-right"] {
-  width: var(--paint-chat-figure-size, min(clamp(64px, 20vw, 130px), 20vw));
-  height: var(--paint-chat-figure-size, min(clamp(64px, 20vw, 130px), 20vw));
+  width: var(--paint-chat-figure-size, min(clamp(64px, 20vw, 130px), 20vw, calc(var(--t-chat-h, 100vh) * 0.22)));
+  height: var(--paint-chat-figure-size, min(clamp(64px, 20vw, 130px), 20vw, calc(var(--t-chat-h, 100vh) * 0.22)));
   bottom: 0;
 }
 
@@ -274,7 +290,7 @@
   bottom: 0;
   left: 50%;
   width: auto;
-  height: clamp(36px, 12vw, 64px);
+  height: var(--paint-chat-root-size, clamp(36px, 12vw, 64px));
   max-width: 95%;
   transform: translateX(-50%);
 }

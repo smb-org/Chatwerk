@@ -1,4 +1,4 @@
-import { boxPaintSurfaceStops, isBoxStyleId, type BoxStyleId } from "./box-styles";
+import { BOX_STYLE_REGISTRY, boxPaintSurfaceStops, boxStyleTextColor, isBoxStyleId, type BoxStyleId } from "./box-styles";
 
 export const SCHEMA_VERSION = 1;
 export const LEGIBILITY_MINIMUM_RATIO = 4.5;
@@ -40,6 +40,8 @@ export type BoxWidth = "fit" | "full";
 export type BoxScope = "message" | "chat";
 export type BoxFigure = "newest" | "all" | "off";
 export type BoxCorners = "round" | "cut";
+/** "style": a box style draws its own colors. "own": Appearance and Layout fields override the style. */
+export type BoxColors = "style" | "own";
 export type SharedChatLabel = "text" | "pill" | "avatar" | "avatar-pill" | "hidden";
 export type ChannelLogin = string;
 export const ROLE_CHANNEL_DEFINITIONS = {
@@ -188,6 +190,8 @@ export const THEME_FIELDS = {
     { min: 0, max: 24, step: 1, unit: "px" }),
   boxNamePlate: field(true, (value): value is boolean => typeof value === "boolean", (value) => String(value),
     { group: "Boxes", order: 11, label: "Name plate", control: "toggle" }),
+  boxColors: field<BoxColors>("style", (value): value is BoxColors => value === "style" || value === "own",
+    (value) => value, { group: "Boxes", order: 12, label: "Box colors", control: "segmented" }),
   spacing: field(8, numberIn(0, 32, 1), (value) => `${value}px`,
     { group: "Layout", order: 1, label: "Message spacing", control: "range" },
     { min: 0, max: 32, step: 1, unit: "px" }),
@@ -352,7 +356,12 @@ export function createAdventureLookPatch(language: "de" | "en"): Partial<ThemeVa
     roleChannelSubscriberName: ROLE_CHANNEL_DEFINITIONS.subscriber.name[language],
     roleChannelEveryoneName: ROLE_CHANNEL_DEFINITIONS.everyone.name[language],
     boxStyle: "custom",
+    boxColors: "own",
     boxScope: "chat",
+    panelEnabled: false,
+    panelBackgroundColor: "#000000",
+    panelBackgroundOpacity: 0.85,
+    panelBorderColor: "#B98A2F",
     backgroundColor: "#000000",
     backgroundOpacity: 0.85,
     boxAccentColor: "#B98A2F",
@@ -398,6 +407,7 @@ export const DEFAULTS: ThemeConfig = {
   boxGlow: false,
   boxPadding: 8,
   boxNamePlate: true,
+  boxColors: "style",
   spacing: 8,
   lineOrder: "name-first",
   layout: "stack",
@@ -524,7 +534,7 @@ const PRIVATE_THEME_FIELDS = new Set<ThemeFieldName>([
 
 const BOX_THEME_FIELDS = new Set<ThemeFieldName>([
   "boxStyle", "boxScope", "boxFigure", "boxAccentColor", "boxAccentSource", "boxWidth", "boxStyleFont", "boxBorderWidth",
-  "boxRadius", "boxCorners", "boxGlow", "boxPadding", "boxNamePlate",
+  "boxRadius", "boxCorners", "boxGlow", "boxPadding", "boxNamePlate", "boxColors",
 ]);
 
 /** Shareable appearance keys for gallery looks; overlay-local routing and filtering never cross this boundary. */
@@ -553,14 +563,104 @@ export function validateShareableThemePatch(input: unknown): Partial<ThemeConfig
   return Object.fromEntries(keys.map((key) => [key, validated[key]])) as Partial<ThemeConfig>;
 }
 
+export function colorWithOpacity(color: string, opacity: number): string {
+  const { rgb, alpha } = colorChannels(color);
+  return `rgba(${rgb[0]}, ${rgb[1]}, ${rgb[2]}, ${opacity * alpha})`;
+}
+
 export function themeRowBackground(theme: ThemeConfig): string {
-  const { rgb, alpha } = colorChannels(theme.backgroundColor);
-  return `rgba(${rgb[0]}, ${rgb[1]}, ${rgb[2]}, ${theme.backgroundOpacity * alpha})`;
+  return colorWithOpacity(theme.backgroundColor, theme.backgroundOpacity);
 }
 
 export function themePanelBackground(theme: ThemeConfig): string {
-  const { rgb, alpha } = colorChannels(theme.panelBackgroundColor);
-  return `rgba(${rgb[0]}, ${rgb[1]}, ${rgb[2]}, ${theme.panelBackgroundOpacity * alpha})`;
+  return colorWithOpacity(theme.panelBackgroundColor, theme.panelBackgroundOpacity);
+}
+
+/** Theme values a box style stands for; picking the style writes them so Appearance shows the real colors. */
+export function boxStylePreset(id: BoxStyleId): Partial<ThemeValues> {
+  if (id === "none" || id === "custom") return {};
+  const style = BOX_STYLE_REGISTRY[id];
+  return {
+    backgroundColor: style.surface,
+    backgroundOpacity: 1,
+    panelBackgroundColor: style.surface,
+    panelBackgroundOpacity: 1,
+    textColor: style.paint?.text ?? (style.tone === "light" ? "#17181b" : "#f4f7fa"),
+    panelBorderColor: style.paint?.line ?? (style.tone === "light" ? "#58656f" : "#8aa0b2"),
+    panelBorderWidth: 2,
+    panelRadius: 8,
+    panelPadding: 8,
+    textShadow: 0,
+    boxStyleFont: true,
+    boxColors: "own",
+  };
+}
+
+/** Patch for picking a box style: its preset, or for none/custom the defaults of every field still at the old preset. */
+export function boxStyleChangePatch(theme: ThemeConfig, id: BoxStyleId): Partial<ThemeValues> {
+  const preset = boxStylePreset(id);
+  if (Object.keys(preset).length > 0) return { boxStyle: id, ...preset };
+  const patch: Record<string, unknown> = { boxStyle: id, boxColors: "own" };
+  for (const [name, value] of Object.entries(boxStylePreset(theme.boxStyle))) {
+    if (name !== "boxColors" && theme[name as ThemeFieldName] === value) patch[name] = DEFAULTS[name as ThemeFieldName];
+  }
+  return patch as Partial<ThemeValues>;
+}
+
+const PRESET_FIELD_NAMES = Object.keys(boxStylePreset("kante")) as ThemeFieldName[];
+const PANEL_PRESET_FIELDS: readonly ThemeFieldName[] = [
+  "panelBackgroundColor", "panelBackgroundOpacity", "panelBorderColor", "panelBorderWidth", "panelRadius", "panelPadding",
+];
+
+/**
+ * The first edit of a preset field on a saved overlay in "style" mode switches it to "own". Only fields that had no
+ * visible effect until now are seeded from the style (or the row background for custom), so nothing else moves.
+ */
+export function boxEditPatch(theme: ThemeConfig, patch: Partial<ThemeValues>): Partial<ThemeValues> {
+  if (theme.boxColors !== "style" || "boxStyle" in patch || theme.boxStyle === "none") return patch;
+  const painted = theme.boxStyle !== "custom" && Boolean(BOX_STYLE_REGISTRY[theme.boxStyle].painted);
+  if (!Object.keys(patch).some((name) => name !== "boxColors" && (PRESET_FIELD_NAMES.includes(name as ThemeFieldName) || (painted && name === "linePadding")))) return patch;
+  const seed: Record<string, unknown> = { boxColors: "own" };
+  const chat = theme.boxScope === "chat";
+  if (theme.boxStyle === "custom") {
+    if (chat && theme.panelEnabled) {
+      seed.panelBackgroundColor = theme.backgroundColor;
+      seed.panelBackgroundOpacity = theme.backgroundOpacity;
+    }
+    return { ...seed, ...patch } as Partial<ThemeValues>;
+  }
+  const preset = boxStylePreset(theme.boxStyle) as Record<string, unknown>;
+  const style = BOX_STYLE_REGISTRY[theme.boxStyle];
+  for (const name of ["backgroundColor", "backgroundOpacity", "textShadow"]) seed[name] = preset[name];
+  const surface = style.paint?.surface ?? style.surface;
+  if (painted) seed.linePadding = 0;
+  if (style.paint?.text || theme.boxStyle === "terminal" || boxStyleTextColor(theme.textColor, surface, style.tone) !== theme.textColor) seed.textColor = preset.textColor;
+  if (chat) for (const name of PANEL_PRESET_FIELDS) seed[name] = preset[name];
+  return { ...seed, ...patch } as Partial<ThemeValues>;
+}
+
+/**
+ * The value of a field the user changed away from the active style's preset, otherwise undefined
+ * (the style then draws its own version of that part).
+ */
+export function boxOverride<K extends ThemeFieldName>(theme: ThemeConfig, name: K): ThemeValues[K] | undefined {
+  if (theme.boxColors !== "own" || theme.boxStyle === "none") return undefined;
+  const preset = boxStylePreset(theme.boxStyle)[name];
+  return preset !== undefined && theme[name] === preset ? undefined : theme[name];
+}
+
+/**
+ * The surface a styled box must draw instead of its own, or undefined to keep the style's version.
+ * Whole-chat scope with a panel uses the panel colors; custom only follows the panel there.
+ */
+export function boxSurfaceOverride(theme: ThemeConfig): { color: string; opacity: number } | undefined {
+  if (theme.boxStyle === "none" || theme.boxColors !== "own") return undefined;
+  const panel = theme.boxScope === "chat" && theme.panelEnabled;
+  if (theme.boxStyle === "custom" && !panel) return undefined;
+  const colorName = panel ? "panelBackgroundColor" : "backgroundColor";
+  const opacityName = panel ? "panelBackgroundOpacity" : "backgroundOpacity";
+  if (boxOverride(theme, colorName) === undefined && boxOverride(theme, opacityName) === undefined) return undefined;
+  return { color: theme[colorName], opacity: theme[opacityName] };
 }
 
 export function ensureTagColorContrast(color: string, theme: ThemeConfig): string {
@@ -641,7 +741,11 @@ export function ensureReadableOnPaint(color: string, surface: string): string {
 }
 
 export function effectiveOutline(theme: ThemeConfig): { width: number; color: string } {
-  const forced = theme.backgroundOpacity * colorChannels(theme.backgroundColor).alpha < LEGIBILITY_OUTLINE_OPACITY_THRESHOLD;
+  const surface = boxSurfaceOverride(theme);
+  const opacity = surface
+    ? surface.opacity * colorChannels(surface.color).alpha
+    : theme.backgroundOpacity * colorChannels(theme.backgroundColor).alpha;
+  const forced = opacity < LEGIBILITY_OUTLINE_OPACITY_THRESHOLD;
   return {
     width: forced ? Math.max(1, theme.outline) : theme.outline,
     color: counterpartColor(theme.textColor),
@@ -681,6 +785,11 @@ export function estimateTextLegibility(
   const againstBlack = contrastOnBlack >= minimumRatio;
   const againstWhite = contrastOnWhite >= minimumRatio;
   return { againstBlack, againstWhite, meetsOnBoth: againstBlack && againstWhite, contrastOnBlack, contrastOnWhite };
+}
+
+/** True for a color that needs dark text on it. */
+export function isLightColor(color: string): boolean {
+  return counterpartColor(color) === "#000000";
 }
 
 function counterpartColor(color: string): string {

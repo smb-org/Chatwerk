@@ -741,7 +741,7 @@
 /* A chat-scope frame occupies the overlay while message rows stay unboxed above it. */
 #chat[data-box-scope="chat"][data-box-style] {
   isolation: isolate;
-  padding: min(0.8em, calc(var(--t-chat-width, 100vw) * 0.15));
+  padding: max(0px, calc(min(0.8em, calc(var(--t-chat-width, 100vw) * 0.15)) + var(--t-box-pad-delta, 0px)));
   border: 0;
   border-radius: 0;
   background: transparent;
@@ -749,22 +749,22 @@
 
 #chat[data-box-scope="chat"][data-box-style="fenster"] {
   --t-fenster-title-height: min(2em, calc(var(--t-chat-width, 100vw) * 0.23));
-  padding: calc(var(--t-fenster-title-height) + 3px) min(0.8em, calc(var(--t-chat-width, 100vw) * 0.15)) min(0.8em, calc(var(--t-chat-width, 100vw) * 0.15));
+  padding: calc(var(--t-fenster-title-height) + 3px + max(0px, var(--t-box-pad-delta, 0px))) max(0px, calc(min(0.8em, calc(var(--t-chat-width, 100vw) * 0.15)) + var(--t-box-pad-delta, 0px))) max(0px, calc(min(0.8em, calc(var(--t-chat-width, 100vw) * 0.15)) + var(--t-box-pad-delta, 0px)));
 }
 #chat[data-box-scope="chat"][data-box-style="platine"],
 #chat[data-box-scope="chat"][data-box-style="runenstein"],
 #chat[data-box-scope="chat"][data-box-style="elfenranke"] {
-  padding-inline: min(2em, calc(var(--t-chat-width, 100vw) * 0.15));
+  padding-inline: max(0px, calc(min(2em, calc(var(--t-chat-width, 100vw) * 0.15)) + var(--t-box-pad-delta, 0px)));
 }
 #chat[data-box-scope="chat"][data-box-style="synthwave"] {
-  padding-right: min(2.5em, calc(var(--t-chat-width, 100vw) * 0.15));
+  padding-right: max(0px, calc(min(2.5em, calc(var(--t-chat-width, 100vw) * 0.15)) + var(--t-box-pad-delta, 0px)));
 }
 #chat[data-box-scope="chat"][data-box-style="comic"] {
-  padding-bottom: min(2em, calc(var(--t-chat-width, 100vw) * 0.15));
+  padding-bottom: max(0px, calc(min(2em, calc(var(--t-chat-width, 100vw) * 0.15)) + var(--t-box-pad-delta, 0px)));
 }
 #chat[data-box-scope="chat"][data-box-style="hud"],
 #chat[data-box-scope="chat"][data-box-style="warnband"] {
-  padding-left: min(1.5em, calc(var(--t-chat-width, 100vw) * 0.15));
+  padding-left: max(0px, calc(min(1.5em, calc(var(--t-chat-width, 100vw) * 0.15)) + var(--t-box-pad-delta, 0px)));
 }
 
 #chat[data-box-scope="chat"][data-box-style="custom"] {
@@ -1085,3 +1085,42 @@
   color: var(--t-box-accent-mid, #35c8ff);
   content: "> ";
 }
+
+/* Appearance values the user changed replace the style's own surface, panel border and inset. */
+#chat .chat-line[data-box-own-surface="true"][data-box-style]:not([data-box-style="neon"]):not([data-box-painted="true"]) {
+  background: var(--t-box-own-surface);
+}
+
+#chat[data-layout="ticker"] .chat-line[data-box-own-surface="true"][data-box-style="neon"],
+#chat .chat-line[data-box-own-surface="true"][data-box-style="neon"]::before,
+#chat .chat-line[data-box-own-surface="true"][data-box-style="comic"]::before {
+  background: var(--t-box-own-surface);
+}
+
+#chat .chat-box-frame[data-own-border-color="true"]:not([data-box-painted="true"]) { border-color: var(--t-box-own-border-color); }
+#chat .chat-box-frame[data-own-border-width="true"]:not([data-box-painted="true"]):not([data-box-style="neon"]) {
+  border-style: solid;
+  border-width: var(--t-box-own-border-width);
+}
+#chat .chat-box-frame[data-own-radius="true"]:not([data-box-painted="true"]) { border-radius: var(--t-box-own-radius); }
+
+/* A changed panel border reaches the frames that draw their border elsewhere: Neon's inner panel, Hologram's missing
+   border, and the flat ticker frame (painted or not). */
+#chat .chat-box-frame[data-box-style="neon"][data-own-border-color="true"]::before { border-color: var(--t-box-own-border-color); }
+#chat .chat-box-frame[data-box-style="neon"][data-own-border-width="true"]::before { border-width: var(--t-box-own-border-width); }
+#chat .chat-box-frame[data-box-style="neon"][data-own-radius="true"]::before { border-radius: var(--t-box-own-radius); }
+#chat .chat-box-frame[data-box-style="hologramm"][data-own-border-color="true"]:not([data-own-border-width="true"]):not([data-box-painted="true"]) {
+  border-style: solid;
+  border-width: 2px;
+}
+#chat[data-layout="ticker"][data-box-scope="chat"][data-box-style][data-box-scope] > .chat-box-frame[data-own-border-color="true"] { border-color: var(--t-box-own-border-color); }
+#chat[data-layout="ticker"][data-box-scope="chat"][data-box-style][data-box-scope] > .chat-box-frame[data-own-border-width="true"] {
+  border-style: solid;
+  border-width: var(--t-box-own-border-width);
+}
+#chat[data-layout="ticker"][data-box-scope="chat"][data-box-style][data-box-scope] > .chat-box-frame[data-own-radius="true"] { border-radius: var(--t-box-own-radius); }
+
+/* A text shadow above 0 wins over the glows these styles draw themselves. */
+.chat-line[data-box-own-shadow="true"][data-box-style="terminal"] { text-shadow: var(--t-text-shadow, none); }
+.chat-line[data-box-own-shadow="true"][data-box-style="neon"] .chat-name,
+.chat-line[data-box-own-shadow="true"][data-box-style="hologramm"] .chat-name { text-shadow: var(--t-text-shadow, none); }

@@ -302,7 +302,8 @@ describe("text renderer", () => {
     for (const id of BOX_STYLE_IDS.filter((styleId) => BOX_STYLE_REGISTRY[styleId].painted)) {
       renderer.setTheme(validateTheme({ ...DEFAULTS, boxScope: "chat", boxStyle: id, boxFigure: "all", motion: "none" }));
       const expected = [...new Set((BOX_STYLE_REGISTRY[id].figures ?? [])
-        .filter((figure) => figure.kind === "ornament" && figure.size !== "root" &&
+        .map((figure) => ({ ...figure, anchor: figure.chatAnchor ?? figure.anchor }))
+        .filter((figure) => (figure.kind === "ornament" || figure.chatAnchor) && figure.size !== "root" &&
           (figure.anchor === "bottom-left" || figure.anchor === "bottom-right"))
         .map((figure) => figure.anchor === "bottom-left" ? "left" : "right"))];
       expect((row.dataset.paintColumn ?? "").split(" ").filter(Boolean), `${id} reserves bottom ornament columns`).toEqual(expected);

@@ -52,7 +52,7 @@ test("role channels work in Studio, wrap cleanly, and render with message and ch
   await expect(page.locator("#theme-roleChannelModeratorName")).toBeDisabled();
   await expect(page.locator("#theme-roleChannelModeratorName")).toHaveAttribute("placeholder", "Offizier");
   await expect(page.locator("#theme-roleChannelModeratorName")).toHaveValue("");
-  await expect(page.locator("#apply-adventure-look")).toHaveText("Abenteuer-Look übernehmen");
+  await expect(page.locator("#apply-adventure-look")).toHaveText("WoW-Chat übernehmen");
   const roleRows = group.locator("[data-role-channel]");
   for (const row of await roleRows.all()) {
     await expect(row).toBeVisible();
@@ -377,7 +377,8 @@ async function captureOverlayShots(page: Page, items: readonly OverlayShot[], co
         .toBeLessThan(1.5);
       if (scope === "message") expect(oneLine.paddingRight, `${style} keeps its character column`).toBeGreaterThan(0);
 
-      const characterAnchor = BOX_STYLE_REGISTRY[style].figures?.find((item) => item.kind === "character")?.anchor;
+      const characterFigure = BOX_STYLE_REGISTRY[style].figures?.find((item) => item.kind === "character");
+      const characterAnchor = scope === "chat" ? characterFigure?.chatAnchor ?? characterFigure?.anchor : characterFigure?.anchor;
       expect(characterAnchor, `${style} registers a character anchor`).toBeTruthy();
       const figure = scope === "message"
         ? broadcaster.locator(`.chat-box-figure[data-anchor="${characterAnchor}"]`)
