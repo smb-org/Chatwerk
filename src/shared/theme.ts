@@ -10,6 +10,7 @@ export const THEME_UI_GROUPS = [
   "Panel",
   "Layout",
   "Messages",
+  "Role Channels",
   "Boxes",
   "Emotes & Effects",
   "Reactions",
@@ -24,6 +25,7 @@ export type ThemeControl = "select" | "range" | "color" | "segmented" | "toggle"
 export const FONT_FAMILIES = [
   "Arial",
   "Arial Black",
+  "Cinzel",
   "Georgia",
   "Trebuchet MS",
   "Verdana",
@@ -39,6 +41,31 @@ export type BoxScope = "message" | "chat";
 export type BoxCorners = "round" | "cut";
 export type SharedChatLabel = "text" | "pill" | "avatar" | "avatar-pill" | "hidden";
 export type ChannelLogin = string;
+export const ROLE_CHANNEL_DEFINITIONS = {
+  highlighted: { labelKey: "roleHighlighted", name: { de: "Flüstern", en: "Whisper" }, color: "#FF80FF" },
+  broadcaster: { labelKey: "roleBroadcaster", name: { de: "Schlachtzug", en: "Raid" }, color: "#FF7F00" },
+  moderator: { labelKey: "roleModerator", name: { de: "Offizier", en: "Officer" }, color: "#40C040" },
+  vip: { labelKey: "roleVip", name: { de: "Gruppe", en: "Party" }, color: "#AAAAFF" },
+  subscriber: { labelKey: "roleSubscriber", name: { de: "Gilde", en: "Guild" }, color: "#40FF40" },
+  everyone: { labelKey: "roleEveryone", name: { de: "Allgemein", en: "General" }, color: "#FFC0C0" },
+} as const;
+export type RoleChannelId = keyof typeof ROLE_CHANNEL_DEFINITIONS;
+export type RoleChannelNameField =
+  | "roleChannelHighlightedName" | "roleChannelBroadcasterName" | "roleChannelModeratorName"
+  | "roleChannelVipName" | "roleChannelSubscriberName" | "roleChannelEveryoneName";
+export type RoleChannelColorField =
+  | "roleChannelHighlightedColor" | "roleChannelBroadcasterColor" | "roleChannelModeratorColor"
+  | "roleChannelVipColor" | "roleChannelSubscriberColor" | "roleChannelEveryoneColor";
+export const ROLE_CHANNEL_IDS = Object.keys(ROLE_CHANNEL_DEFINITIONS) as RoleChannelId[];
+
+export function roleChannelNameField(channel: RoleChannelId): RoleChannelNameField {
+  return `roleChannel${channel[0]!.toUpperCase()}${channel.slice(1)}Name` as RoleChannelNameField;
+}
+
+export function roleChannelColorField(channel: RoleChannelId): RoleChannelColorField {
+  return `roleChannel${channel[0]!.toUpperCase()}${channel.slice(1)}Color` as RoleChannelColorField;
+}
+
 export const DEFAULT_BOT_NAMES = [
   "nightbot", "streamlabs", "streamelements", "moobot", "fossabot",
   "wizebot", "sery_bot", "deepbot", "phantombot", "coebot",
@@ -74,6 +101,17 @@ const numberIn = (min: number, max: number, step = 0) =>
 
 export const isValidColor = (value: unknown): value is string =>
   typeof value === "string" && /^#[0-9a-f]{6}(?:[0-9a-f]{2})?$/iu.test(value);
+
+const hasControlCharacters = (value: string): boolean => {
+  for (const character of value) {
+    const code = character.codePointAt(0);
+    if (code !== undefined && ((code >= 0 && code <= 0x1f) || (code >= 0x7f && code <= 0x9f))) return true;
+  }
+  return false;
+};
+
+const isValidRoleChannelName = (value: unknown): value is string =>
+  typeof value === "string" && value.trim() === value && Array.from(value).length <= 24 && !hasControlCharacters(value);
 
 export const THEME_FIELDS = {
   fontFamily: field<FontFamily>(
@@ -256,6 +294,32 @@ export const THEME_FIELDS = {
     { group: "Filters", order: 4, label: "Hide bots", control: "toggle" }),
   showSharedChat: field(true, (value): value is boolean => typeof value === "boolean", (value) => String(value),
     { group: "Filters", order: 5, label: "Show shared chat messages", control: "toggle" }),
+  roleChannels: field(false, (value): value is boolean => typeof value === "boolean", (value) => String(value),
+    { group: "Role Channels", order: 0, label: "Roles as channels", control: "toggle" }),
+  roleChannelHighlightedName: field("", isValidRoleChannelName, (value) => value,
+    { group: "Role Channels", order: 1, label: "Highlighted channel name", control: "text" }),
+  roleChannelHighlightedColor: field(ROLE_CHANNEL_DEFINITIONS.highlighted.color, isValidColor, (value) => value,
+    { group: "Role Channels", order: 2, label: "Highlighted channel color", control: "color" }),
+  roleChannelBroadcasterName: field("", isValidRoleChannelName, (value) => value,
+    { group: "Role Channels", order: 3, label: "Broadcaster channel name", control: "text" }),
+  roleChannelBroadcasterColor: field(ROLE_CHANNEL_DEFINITIONS.broadcaster.color, isValidColor, (value) => value,
+    { group: "Role Channels", order: 4, label: "Broadcaster channel color", control: "color" }),
+  roleChannelModeratorName: field("", isValidRoleChannelName, (value) => value,
+    { group: "Role Channels", order: 5, label: "Moderator channel name", control: "text" }),
+  roleChannelModeratorColor: field(ROLE_CHANNEL_DEFINITIONS.moderator.color, isValidColor, (value) => value,
+    { group: "Role Channels", order: 6, label: "Moderator channel color", control: "color" }),
+  roleChannelVipName: field("", isValidRoleChannelName, (value) => value,
+    { group: "Role Channels", order: 7, label: "VIP channel name", control: "text" }),
+  roleChannelVipColor: field(ROLE_CHANNEL_DEFINITIONS.vip.color, isValidColor, (value) => value,
+    { group: "Role Channels", order: 8, label: "VIP channel color", control: "color" }),
+  roleChannelSubscriberName: field("", isValidRoleChannelName, (value) => value,
+    { group: "Role Channels", order: 9, label: "Subscriber channel name", control: "text" }),
+  roleChannelSubscriberColor: field(ROLE_CHANNEL_DEFINITIONS.subscriber.color, isValidColor, (value) => value,
+    { group: "Role Channels", order: 10, label: "Subscriber channel color", control: "color" }),
+  roleChannelEveryoneName: field("", isValidRoleChannelName, (value) => value,
+    { group: "Role Channels", order: 11, label: "Everyone channel name", control: "text" }),
+  roleChannelEveryoneColor: field(ROLE_CHANNEL_DEFINITIONS.everyone.color, isValidColor, (value) => value,
+    { group: "Role Channels", order: 12, label: "Everyone channel color", control: "color" }),
   sharedChatLabel: field<SharedChatLabel>("text", (value): value is SharedChatLabel =>
     value === "text" || value === "pill" || value === "avatar" || value === "avatar-pill" || value === "hidden",
   (value) => value, { group: "Messages", order: 18, label: "Shared Chat source label", control: "select" }),
@@ -274,6 +338,31 @@ export type ThemeValues = {
   [K in ThemeFieldName]: (typeof THEME_FIELDS)[K]["defaultValue"];
 };
 export type ThemeConfig = ThemeValues & { schemaVersion: number };
+
+export function createAdventureLookPatch(language: "de" | "en"): Partial<ThemeValues> {
+  return {
+    roleChannels: true,
+    roleChannelHighlightedName: ROLE_CHANNEL_DEFINITIONS.highlighted.name[language],
+    roleChannelBroadcasterName: ROLE_CHANNEL_DEFINITIONS.broadcaster.name[language],
+    roleChannelModeratorName: ROLE_CHANNEL_DEFINITIONS.moderator.name[language],
+    roleChannelVipName: ROLE_CHANNEL_DEFINITIONS.vip.name[language],
+    roleChannelSubscriberName: ROLE_CHANNEL_DEFINITIONS.subscriber.name[language],
+    roleChannelEveryoneName: ROLE_CHANNEL_DEFINITIONS.everyone.name[language],
+    boxStyle: "custom",
+    boxScope: "chat",
+    backgroundColor: "#000000",
+    backgroundOpacity: 0.85,
+    boxAccentColor: "#B98A2F",
+    boxBorderWidth: 2,
+    boxRadius: 8,
+    boxCorners: "round",
+    boxPadding: 8,
+    boxGlow: false,
+    boxNamePlate: false,
+    fontFamily: "Cinzel",
+    showBadges: true,
+  };
+}
 
 export const DEFAULTS: ThemeConfig = {
   schemaVersion: SCHEMA_VERSION,
@@ -353,6 +442,19 @@ export const DEFAULTS: ThemeConfig = {
   filterPrefixes: [],
   hideBots: true,
   showSharedChat: true,
+  roleChannels: false,
+  roleChannelHighlightedName: "",
+  roleChannelHighlightedColor: ROLE_CHANNEL_DEFINITIONS.highlighted.color,
+  roleChannelBroadcasterName: "",
+  roleChannelBroadcasterColor: ROLE_CHANNEL_DEFINITIONS.broadcaster.color,
+  roleChannelModeratorName: "",
+  roleChannelModeratorColor: ROLE_CHANNEL_DEFINITIONS.moderator.color,
+  roleChannelVipName: "",
+  roleChannelVipColor: ROLE_CHANNEL_DEFINITIONS.vip.color,
+  roleChannelSubscriberName: "",
+  roleChannelSubscriberColor: ROLE_CHANNEL_DEFINITIONS.subscriber.color,
+  roleChannelEveryoneName: "",
+  roleChannelEveryoneColor: ROLE_CHANNEL_DEFINITIONS.everyone.color,
   sharedChatLabel: "text",
   sharedChatPrefix: "via",
   botNames: [...DEFAULT_BOT_NAMES],
@@ -435,6 +537,16 @@ export function validateShareableTheme(input: unknown): Partial<ThemeConfig> {
   if ("schemaVersion" in input) values.schemaVersion = input.schemaVersion;
   const validated = validateTheme(values);
   return Object.fromEntries(getShareableThemeKeys().map((key) => [key, validated[key]])) as Partial<ThemeConfig>;
+}
+
+/** Validate a sparse look patch while retaining only the shareable fields it supplies. */
+export function validateShareableThemePatch(input: unknown): Partial<ThemeConfig> {
+  if (!isRecord(input)) throw new ThemeValidationError("theme", "expected an object");
+  const keys = getShareableThemeKeys().filter((key) => key in input);
+  const values: Record<string, unknown> = Object.fromEntries(keys.map((key) => [key, input[key]]));
+  if ("schemaVersion" in input) values.schemaVersion = input.schemaVersion;
+  const validated = validateTheme(values);
+  return Object.fromEntries(keys.map((key) => [key, validated[key]])) as Partial<ThemeConfig>;
 }
 
 export function themeRowBackground(theme: ThemeConfig): string {

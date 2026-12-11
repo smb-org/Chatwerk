@@ -112,6 +112,8 @@ Theme ist versioniertes JSON aus festen Werten, die der Renderer als CSS-Variabl
 
 Nachrichtenboxen sind additive Theme-Werte in Schema v1. `boxScope` legt fest, ob der Stil jede Nachricht oder den gesamten Chat als festen Rahmen umgibt. Im Chat-Modus bleiben Nachrichtenzeilen frei, während der Rahmen samt Oberfläche und Dekoration auch ohne Nachrichten sichtbar bleibt. Der Stil-Registry in `src/shared/box-styles.ts` beschreibt Oberfläche, Kategorie, Schrift und Namensschild; `none` erhält das bisherige Rendering. Das Studio zeigt dieselben Renderer-Stile unter „Boxen“. `custom` verwendet den einstellbaren Baukasten, Akzentfarben können fest sein oder der Chatterfarbe folgen. Neue Stile ergänzen den Registry-Eintrag, den CSS-Block und bei Bedarf ein öffentliches Asset.
 
+`roleChannels` ergänzt Theme Schema v1 um sechs teilbare Rollenkanäle und ist standardmäßig ausgeschaltet. Im Renderer wird pro normaler Chatnachricht der erste Treffer aus Highlight, Broadcaster, Moderator, VIP, Subscriber und Allgemein als farbiges Text-Tag vor Badges und Name gesetzt. Im eingeschalteten Zustand laufen Tag, Badges, Name und Nachricht gemeinsam um; Boxstile behalten ihre Oberfläche, zeigen aber kein Namensschild. Das Studio speichert beim Einschalten die eingebauten Namen in seiner Sprache in leere Namensfelder, damit Vorschau und Overlay gleich aussehen; der Renderer-Fallback für noch leere Felder ist Englisch. Helle Boxoberflächen verwenden die vorhandene Lesbarkeitsanpassung für Rollenfarben und Namen.
+
 Probebühne: Die Studio-Vorschau spielt lokal generierte Szenarien ab ("Quiet chat", "Message flood", "Raid", "Sub", "Bits") und den eigenen Live-Chat. Es wird nichts vom Chat serverseitig gespeichert.
 
 ### Pflichtumfang des Renderers

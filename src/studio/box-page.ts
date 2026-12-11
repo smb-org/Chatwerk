@@ -129,6 +129,7 @@ export function syncBoxSettingsPanel(panel: HTMLElement, language: Language, the
   for (const input of panel.querySelectorAll<HTMLInputElement>('input[name="theme-boxScope"]')) {
     input.checked = input.value === theme.boxScope;
     input.tabIndex = input.checked ? 0 : -1;
+    input.closest("label")?.classList.toggle("is-selected", input.checked);
   }
   const accent = panel.querySelector<HTMLInputElement>("#theme-boxAccentColor-color");
   const hex = panel.querySelector<HTMLInputElement>("#theme-boxAccentColor-hex");
@@ -140,12 +141,14 @@ export function syncBoxSettingsPanel(panel: HTMLElement, language: Language, the
   for (const input of panel.querySelectorAll<HTMLInputElement>('input[name="theme-boxAccentSource"]')) {
     input.checked = input.value === (theme.boxScope === "chat" ? "fixed" : theme.boxAccentSource);
     input.tabIndex = input.checked ? 0 : -1;
+    input.closest("label")?.classList.toggle("is-selected", input.checked);
   }
   const accentSource = panel.querySelector<HTMLFieldSetElement>('[data-box-field="boxAccentSource"]');
   if (accentSource) accentSource.disabled = theme.boxScope === "chat";
   for (const input of panel.querySelectorAll<HTMLInputElement>('input[name="theme-boxWidth"]')) {
     input.checked = input.value === theme.boxWidth;
     input.tabIndex = input.checked ? 0 : -1;
+    input.closest("label")?.classList.toggle("is-selected", input.checked);
   }
   const boxWidth = panel.querySelector<HTMLFieldSetElement>('[data-box-field="boxWidth"]');
   if (boxWidth) boxWidth.disabled = theme.boxScope === "chat";
@@ -164,6 +167,7 @@ export function syncBoxSettingsPanel(panel: HTMLElement, language: Language, the
   for (const input of panel.querySelectorAll<HTMLInputElement>('input[name="theme-boxCorners"]')) {
     input.checked = input.value === theme.boxCorners;
     input.tabIndex = input.checked ? 0 : -1;
+    input.closest("label")?.classList.toggle("is-selected", input.checked);
   }
   const glow = panel.querySelector<HTMLInputElement>("#theme-boxGlow");
   if (glow) glow.checked = theme.boxGlow;
@@ -255,6 +259,12 @@ function makeRadioGroup<K extends "boxScope" | "boxAccentSource" | "boxWidth" | 
     input.type = "radio";
     input.name = `theme-${fieldName}`;
     input.value = value;
+    input.addEventListener("change", () => {
+      if (!input.checked) return;
+      for (const option of choicesRoot.querySelectorAll<HTMLInputElement>('input[type="radio"]')) {
+        option.closest("label")?.classList.toggle("is-selected", option.checked);
+      }
+    });
     input.addEventListener("change", () => {
       if (input.checked) changeThemeField(options, group.closest(".box-settings") as HTMLElement, fieldName, value);
     });

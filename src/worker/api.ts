@@ -16,7 +16,7 @@ import {
   type LookRecord,
   type OverlayRecord,
 } from "./db";
-import { validateShareableTheme } from "../shared/theme";
+import { createAdventureLookPatch, validateShareableTheme, validateShareableThemePatch } from "../shared/theme";
 
 const TOKEN_PATTERN = /^[A-Za-z0-9_-]{43}$/u;
 const SOCKET_PROTOCOL = "chatwerk-live";
@@ -106,6 +106,12 @@ export async function handleApiRequest(request: Request, env: ApiEnvironment): P
     if (request.method === "POST") return createInvite(request, env, inviteRoute[1]!);
     if (request.method === "DELETE") return revokeInvite(request, env, inviteRoute[1]!);
     return Response.json({ error: "Method not allowed" }, { status: 405, headers: { Allow: "POST, DELETE" } });
+  }
+
+  const adventureLookRoute = /^\/api\/overlays\/([0-9a-f-]{36})\/adventure-look$/u.exec(url.pathname);
+  if (adventureLookRoute) {
+    if (request.method === "POST") return applyAdventureLook(request, env, adventureLookRoute[1]!);
+    return Response.json({ error: "Method not allowed" }, { status: 405, headers: { Allow: "POST" } });
   }
 
   const overlayManagementRoute = /^\/api\/overlays\/([0-9a-f-]{36})(?:\/(undo))?$/u.exec(url.pathname);
@@ -384,6 +390,37 @@ async function copyLook(request: Request, env: ApiEnvironment, slug: string): Pr
     return Response.json({ revision: result.revision, snapshotId: result.snapshotId, undoExpiresAt: result.undoExpiresAt }, { headers: { "Cache-Control": "no-store" } });
   } catch {
     return Response.json({ error: "copy-failed" }, { status: 500 });
+  }
+}
+
+async function applyAdventureLook(request: Request, env: ApiEnvironment, overlayId: string): Promise<Response> {
+  const body = await readJson(request);
+  if (body instanceof Response) return body;
+  if (Object.keys(body).length !== 1 || (body.language !== "de" && body.language !== "en")) {
+    return Response.json({ error: "invalid-adventure-look-request" }, { status: 400 });
+  }
+  const idempotencyKey = request.headers.get("Idempotency-Key");
+  if (idempotencyKey !== null && !UUID_PATTERN.test(idempotencyKey)) {
+    return Response.json({ error: "invalid-adventure-look-request" }, { status: 400 });
+  }
+  const access = await requireOverlay(request, env, overlayId, "editor");
+  if (access instanceof Response) return access;
+  try {
+    const values = validateShareableThemePatch(createAdventureLookPatch(body.language));
+    const result = await overlayStub(env, access.overlay.id).applyLook(
+      values,
+      "builtin:adventure",
+      access.overlay.link_generation,
+      idempotencyKey ?? crypto.randomUUID(),
+    );
+    return Response.json({
+      revision: result.revision,
+      config: result.config,
+      snapshotId: result.snapshotId,
+      undoExpiresAt: result.undoExpiresAt,
+    }, { headers: { "Cache-Control": "no-store" } });
+  } catch {
+    return Response.json({ error: "adventure-look-failed" }, { status: 500 });
   }
 }
 

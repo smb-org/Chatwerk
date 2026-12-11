@@ -5,9 +5,13 @@ import {
   effectiveOutline,
   isValidColor,
   LEGIBILITY_OUTLINE_OPACITY_THRESHOLD,
+  ROLE_CHANNEL_DEFINITIONS,
   themeCssVariables,
   themePanelBackground,
   themeRowBackground,
+  roleChannelColorField,
+  roleChannelNameField,
+  type RoleChannelId,
   type ThemeConfig,
 } from "../shared/theme";
 import { BOX_STYLE_REGISTRY, boxStyleTextColor, computeBoxAccentShades } from "../shared/box-styles";
@@ -237,7 +241,8 @@ export function createChatRenderer(options: ChatRendererOptions): ChatRenderer {
       options.thirdPartyBadges?.setEnabled(provider, theme.showBadges && theme[provider]);
     }
     for (const line of lines) {
-      applyLineThemeClasses(line.node, theme);
+      syncRoleChannelMarkup(line.node, line.metadata, line.message, line.event, theme);
+      applyLineThemeClasses(line.node, theme, Boolean(theme.roleChannels && roleChannelForMessage(line.event)));
       syncGifRowClass(line.node, line.message, theme.layout);
       applyBoxLineStyle(line.node, line.event, theme);
     }
@@ -276,7 +281,7 @@ export function createChatRenderer(options: ChatRendererOptions): ChatRenderer {
       if (name) {
         const sample = line.event.tags["chatwerk-sample"] === "1";
         const paint = theme.showPaints && !providerSettingsDeferred ? options.paints?.resolve(line.userId ?? "", sample) : undefined;
-        const color = nameColorFor(line.event, theme, isHighlighted(line.node));
+        const color = nameColorFor(line.event, theme, isHighlighted(line.node, theme));
         applyLineNamePaint(name, line.node, line.event, theme, paint, color);
         applyBoxLineAccent(line.node, theme, line.event, color);
         if (!sample && line.userId && !providerSettingsDeferred && (theme.showPaints || (theme.showBadges && theme.badges7tv))) {
@@ -327,7 +332,7 @@ export function createChatRenderer(options: ChatRendererOptions): ChatRenderer {
     frame.dataset.boxWidth = "full";
     frame.dataset.boxStyleFont = String(theme.boxStyleFont);
     frame.dataset.boxAccentSource = effectiveBoxAccentSource(theme);
-    frame.classList.toggle("chat-box-name-plate", style.id === "fenster" && theme.layout === "stack");
+    frame.classList.toggle("chat-box-name-plate", !theme.roleChannels && style.id === "fenster" && theme.layout === "stack");
     const surface = style.id === "custom" ? "var(--t-row-background)" : style.surface;
     frame.style.setProperty("--t-box-surface", surface);
     frame.style.setProperty("--t-box-frame-surface", surface);
@@ -371,7 +376,7 @@ export function createChatRenderer(options: ChatRendererOptions): ChatRenderer {
       delete frame.dataset.boxFigureVisible;
       frame.replaceChildren();
     }
-    if (style.id === "fenster" && theme.layout === "stack") {
+    if (!theme.roleChannels && style.id === "fenster" && theme.layout === "stack") {
       const metadata = root.ownerDocument.createElement("span");
       metadata.className = "chat-meta";
       const title = root.ownerDocument.createElement("span");
@@ -1054,7 +1059,7 @@ export function createChatRenderer(options: ChatRendererOptions): ChatRenderer {
     const gigantified = isGigantified(event);
     if (highlighted) row.classList.add("chat-highlighted");
     if (gigantified) row.classList.add("chat-gigantified");
-    applyLineThemeClasses(row, config);
+    applyLineThemeClasses(row, config, Boolean(config.roleChannels && roleChannelForMessage(event)));
     row.style.setProperty("font-family", "var(--t-box-font, var(--t-font-family))");
     row.style.setProperty("font-size", "var(--t-font-size)");
     row.style.setProperty("font-weight", "var(--t-font-weight)");
@@ -1064,7 +1069,7 @@ export function createChatRenderer(options: ChatRendererOptions): ChatRenderer {
     row.style.setProperty("-webkit-text-stroke-color", "var(--t-outline-color)");
     row.style.setProperty("opacity", "1");
     row.style.setProperty("transform", "translateY(0)");
-    if (highlighted) {
+    if (highlighted && !config.roleChannels) {
       row.style.setProperty("background-color", "var(--t-highlight-background-color)");
       row.style.setProperty("color", "var(--t-highlight-text-color)");
     }
@@ -1139,6 +1144,7 @@ export function createChatRenderer(options: ChatRendererOptions): ChatRenderer {
       lifetimeTimer: undefined,
       removalTimer: undefined,
     };
+    syncRoleChannelMarkup(row, metadata, message, event, config);
     applySourceRoomStyle(record);
     record.tickerWidth = measureTickerWidth(event, config, parts, displayName, badges, sourceRoom, channelMarker, document, row);
     if (!sample && config.showPronouns && !config.hideNames && options.pronouns && event.userLogin) {
@@ -1256,7 +1262,8 @@ export function createChatRenderer(options: ChatRendererOptions): ChatRenderer {
     const paint = theme.showPaints && !providerSettingsDeferred
       ? options.paints?.resolve(line.userId ?? "", line.event.tags["chatwerk-sample"] === "1")
       : undefined;
-    const color = nameColorFor(line.event, theme, isHighlighted(lineNode));
+    syncRoleChannelMarkup(line.node, line.metadata, line.message, line.event, theme);
+    const color = nameColorFor(line.event, theme, isHighlighted(lineNode, theme));
     applyLineNamePaint(name, lineNode, line.event, theme, paint, color);
     applyBoxLineStyle(lineNode, line.event, theme);
   }
@@ -1297,7 +1304,11 @@ export function createChatRenderer(options: ChatRendererOptions): ChatRenderer {
     const badgeCount = badges.querySelectorAll(":scope > .chat-badge").length;
     const badgeWidth = badgeCount * config.fontSize + Math.max(0, badgeCount - 1) * config.fontSize * 0.15;
     const visibleWidths = [messageWidth];
-    if (!config.hideNames) visibleWidths.push(measure(displayName));
+    const roleChannel = config.roleChannels ? roleChannelForMessage(event) : undefined;
+    if (roleChannel) visibleWidths.push(measure(`[${roleChannelName(roleChannel, config)}]`));
+    if (!config.hideNames) visibleWidths.push(measure(roleChannel
+      ? `[${displayName}]${config.lineOrder === "message-first" ? "" : ":"}`
+      : displayName));
     const sourceInBadges = sourceRoom.parentElement === badges;
     if (badgeCount > 0) visibleWidths.push(badgeWidth);
     if (!sourceRoom.hidden && sourceRoom.querySelector(".chat-source-avatar-slot")) {
@@ -1334,7 +1345,7 @@ export function createChatRenderer(options: ChatRendererOptions): ChatRenderer {
       const name = line.node.querySelector<HTMLElement>(".chat-name");
       if (name) {
         const paint = options.paints?.resolve(line.userId ?? "", line.event.tags["chatwerk-sample"] === "1");
-        const color = nameColorFor(line.event, theme, isHighlighted(line.node));
+        const color = nameColorFor(line.event, theme, isHighlighted(line.node, theme));
         applyLineNamePaint(name, line.node, line.event, theme, paint, color);
       }
     }
@@ -1372,7 +1383,7 @@ function appendBadgeImages(
     container.appendChild(image);
   };
   const isSample = event.tags["chatwerk-sample"] === "1";
-  for (const badge of badges?.resolve(event.badges, broadcasterId, isSample) ?? []) {
+  for (const badge of badges?.resolve(messageBadges(event), broadcasterId, isSample) ?? []) {
     append(`${badge.name} ${badge.version}`, badge.url, "twitch");
   }
   const userId = event.tags["user-id"] ?? "";
@@ -1556,10 +1567,10 @@ function applyLineNamePaint(
 ): void {
   const style = theme.boxStyle === "none" ? undefined : BOX_STYLE_REGISTRY[theme.boxStyle];
   const usePaint = style
-    ? Boolean(paint && !isHighlighted(row) && (style.id === "custom" || style.tone !== "light"))
+    ? Boolean(paint && !isHighlighted(row, theme) && (style.id === "custom" || style.tone !== "light"))
     : Boolean(paint);
   applyNamePaint(name, usePaint ? paint : undefined, fallbackColor);
-  if (theme.boxStyle === "terminal" && !usePaint && !isHighlighted(row)) {
+  if (theme.boxStyle === "terminal" && !usePaint && !isHighlighted(row, theme)) {
     const accent = effectiveBoxAccentForEvent(event, theme);
     name.style.setProperty("color", ensureReadableNameColor(
       computeBoxAccentShades(accent).bright,
@@ -1585,8 +1596,128 @@ function nameColorFor(event: CommonMessage, theme: ThemeConfig, highlighted = fa
 }
 
 function hasActiveBoxNamePlate(theme: ThemeConfig, style: BoxStyleDefinition): boolean {
-  return theme.boxScope !== "chat" && theme.lineOrder === "name-first" && !theme.hideNames && theme.layout === "stack" &&
+  return !theme.roleChannels && theme.boxScope !== "chat" && theme.lineOrder === "name-first" && !theme.hideNames && theme.layout === "stack" &&
     (theme.boxStyle === "custom" ? theme.boxNamePlate : style.namePlate);
+}
+
+function roleChannelForMessage(event: CommonMessage): RoleChannelId | undefined {
+  if (event.type !== "PRIVMSG" || event.tags["msg-id"] === "announcement") return undefined;
+  if (event.tags["msg-id"] === "highlighted-message") return "highlighted";
+  const badges = new Set(messageBadges(event).map((badge) => badge.name.toLowerCase()));
+  if (badges.has("broadcaster")) return "broadcaster";
+  if (badges.has("moderator") || badges.has("lead_moderator")) return "moderator";
+  if (badges.has("vip")) return "vip";
+  if (badges.has("subscriber") || badges.has("founder")) return "subscriber";
+  return "everyone";
+}
+
+function roleChannelName(channel: RoleChannelId, theme: ThemeConfig): string {
+  return theme[roleChannelNameField(channel)] || ROLE_CHANNEL_DEFINITIONS[channel].name.en;
+}
+
+function roleChannelColor(channel: RoleChannelId, theme: ThemeConfig): string {
+  const color = theme[roleChannelColorField(channel)];
+  const style = theme.boxStyle === "none" ? undefined : BOX_STYLE_REGISTRY[theme.boxStyle];
+  return style?.tone === "light" ? ensureReadableNameColor(color, style.surface) : color;
+}
+
+function messageBadges(event: CommonMessage): CommonMessage["badges"] {
+  const foreignRoom = Boolean(event.sourceRoomId && event.roomId && event.sourceRoomId !== event.roomId);
+  const sourceBadges = event.tags["source-badges"];
+  if (!foreignRoom || sourceBadges === undefined) return event.badges;
+  return sourceBadges.split(",").flatMap((badge) => {
+    const separator = badge.indexOf("/");
+    if (separator <= 0 || separator === badge.length - 1) return [];
+    return [{ name: badge.slice(0, separator), version: badge.slice(separator + 1) }];
+  });
+}
+
+function roleChannelTextColor(channel: RoleChannelId, row: HTMLElement, theme: ThemeConfig): string {
+  const color = roleChannelColor(channel, theme);
+  return row.classList.contains("chat-reaction-highlight") &&
+    ensureReadableNameColor(color, theme.highlightBackgroundColor) !== color
+    ? theme.highlightTextColor
+    : color;
+}
+
+function syncRoleChannelMarkup(
+  row: HTMLElement,
+  metadata: HTMLElement,
+  message: HTMLElement,
+  event: CommonMessage,
+  theme: ThemeConfig,
+): void {
+  const channel = theme.roleChannels ? roleChannelForMessage(event) : undefined;
+  if (!channel) {
+    row.querySelectorAll(".chat-role-channel, .chat-role-name-prefix, .chat-role-name-suffix").forEach((item) => item.remove());
+    const badges = metadata.querySelector<HTMLElement>(".chat-badges");
+    if (badges?.dataset.roleHidden === "true") {
+      badges.hidden = false;
+      delete badges.dataset.roleHidden;
+    }
+    message.style.removeProperty("color");
+    if (message.style.length === 0) message.removeAttribute("style");
+    return;
+  }
+
+  const document = row.ownerDocument;
+  const color = roleChannelTextColor(channel, row, theme);
+  let tag = metadata.querySelector<HTMLElement>(".chat-role-channel");
+  if (!tag) {
+    tag = document.createElement("span");
+    tag.className = "chat-role-channel";
+    metadata.insertBefore(tag, metadata.firstChild);
+  }
+  tag.dataset.roleChannel = channel;
+  tag.textContent = `[${roleChannelName(channel, theme)}]`;
+  tag.style.setProperty("color", color);
+  const badgeCount = theme.hideNames ? 0 : metadata.querySelector<HTMLElement>(".chat-badges")?.children.length ?? 0;
+  tag.style.setProperty("margin-inline-end", !theme.hideNames || badgeCount > 0 ? "0.25em" : "0");
+  const badges = metadata.querySelector<HTMLElement>(".chat-badges");
+  if (badges) {
+    badges.hidden = theme.hideNames && !theme.roleChannels;
+    if (theme.hideNames) badges.dataset.roleHidden = "true";
+    else delete badges.dataset.roleHidden;
+  }
+
+  const name = metadata.querySelector<HTMLElement>(".chat-name");
+  if (name) {
+    let prefix = metadata.querySelector<HTMLElement>(".chat-role-name-prefix");
+    if (!prefix) {
+      prefix = document.createElement("span");
+      prefix.className = "chat-role-name-prefix";
+    }
+    prefix.textContent = "[";
+    prefix.style.setProperty("color", color);
+    prefix.hidden = theme.hideNames;
+    metadata.insertBefore(prefix, name);
+
+    let suffix = metadata.querySelector<HTMLElement>(".chat-role-name-suffix");
+    if (!suffix) {
+      suffix = document.createElement("span");
+      suffix.className = "chat-role-name-suffix";
+    }
+    suffix.textContent = theme.hideNames
+      ? theme.lineOrder === "message-first" ? "" : ": "
+      : theme.lineOrder === "message-first" ? "]" : "]:";
+    suffix.style.setProperty("color", color);
+    suffix.hidden = theme.hideNames && theme.lineOrder === "message-first";
+    metadata.insertBefore(suffix, name.nextSibling);
+  }
+
+  if (isActionMessage(event)) {
+    const name = metadata.querySelector<HTMLElement>(".chat-name");
+    message.style.setProperty("color", name ? nameColorFor(event, theme, isHighlighted(row, theme)) : color);
+  } else {
+    message.style.setProperty("color", color);
+  }
+  row.insertBefore(theme.lineOrder === "message-first" ? message : metadata,
+    theme.lineOrder === "message-first" ? metadata : message);
+}
+
+function isActionMessage(event: CommonMessage): boolean {
+  return event.tags["message-type"] === "action" ||
+    (event.text.startsWith("\u0001ACTION ") && event.text.endsWith("\u0001"));
 }
 
 function effectiveBoxAccentSource(theme: ThemeConfig): ThemeConfig["boxAccentSource"] {
@@ -1671,11 +1802,12 @@ function applyBoxLineStyle(row: HTMLElement, event: CommonMessage, theme: ThemeC
     row.dataset.boxChatStyle = style.id;
     row.classList.remove("chat-box-name-plate");
     for (const property of BOX_LINE_PROPERTIES) row.style.removeProperty(property);
-    const highlighted = isHighlighted(row);
+    const highlighted = isHighlighted(row, theme);
     if (!highlighted) {
       row.style.setProperty("color", boxMessageColor(event, theme, style));
       row.style.removeProperty("background-color");
     } else {
+      row.style.setProperty("color", theme.highlightTextColor);
       row.style.setProperty("background-color", "var(--t-highlight-background-color)");
     }
     if (style.id === "custom") {
@@ -1701,11 +1833,12 @@ function applyBoxLineStyle(row: HTMLElement, event: CommonMessage, theme: ThemeC
     }
     row.classList.remove("chat-box-name-plate");
     for (const property of BOX_LINE_PROPERTIES) row.style.removeProperty(property);
-    if (!isHighlighted(row)) row.style.removeProperty("color");
+    if (isHighlighted(row, theme)) row.style.setProperty("color", theme.highlightTextColor);
+    else row.style.removeProperty("color");
     row.style.removeProperty("text-shadow");
     row.style.setProperty("-webkit-text-stroke-width", "var(--t-outline)");
     row.style.setProperty("-webkit-text-stroke-color", "var(--t-outline-color)");
-    row.style.setProperty("background-color", isHighlighted(row)
+    row.style.setProperty("background-color", isHighlighted(row, theme)
       ? "var(--t-highlight-background-color)"
       : "var(--t-row-background)");
     return;
@@ -1717,7 +1850,7 @@ function applyBoxLineStyle(row: HTMLElement, event: CommonMessage, theme: ThemeC
   row.dataset.boxAccentSource = effectiveBoxAccentSource(theme);
   row.dataset.boxWidth = theme.boxWidth;
   row.dataset.boxStyleFont = String(theme.boxStyleFont);
-  const highlighted = isHighlighted(row);
+  const highlighted = isHighlighted(row, theme);
   if (theme.boxStyle === "custom") {
     row.style.setProperty("--t-box-surface", highlighted ? "var(--t-highlight-background-color)" : "var(--t-row-background)");
     row.style.setProperty("background-color", highlighted ? "var(--t-highlight-background-color)" : "var(--t-row-background)");
@@ -1728,6 +1861,8 @@ function applyBoxLineStyle(row: HTMLElement, event: CommonMessage, theme: ThemeC
   }
   if (!highlighted) {
     row.style.setProperty("color", boxMessageColor(event, theme, style));
+  } else {
+    row.style.setProperty("color", theme.highlightTextColor);
   }
   if (style.id === "custom") {
     row.style.removeProperty("--t-text-shadow");
@@ -1770,7 +1905,7 @@ function applyBoxLineStyle(row: HTMLElement, event: CommonMessage, theme: ThemeC
     delete row.dataset.boxFigureVisibility;
     row.style.removeProperty("--t-box-figure-image");
   }
-  applyBoxLineAccent(row, theme, event, nameColorFor(event, theme, isHighlighted(row)));
+  applyBoxLineAccent(row, theme, event, nameColorFor(event, theme, isHighlighted(row, theme)));
 }
 
 function applyBoxLineAccent(row: HTMLElement, theme: ThemeConfig, event: CommonMessage, nameColor: string): void {
@@ -1786,8 +1921,9 @@ function applyBoxLineAccent(row: HTMLElement, theme: ThemeConfig, event: CommonM
   }
 }
 
-function applyLineThemeClasses(row: HTMLElement, theme: ThemeConfig): void {
-  row.classList.toggle("chat-name-own-line", theme.layout === "stack" && theme.nameOnOwnLine);
+function applyLineThemeClasses(row: HTMLElement, theme: ThemeConfig, roleChannels = false): void {
+  row.classList.toggle("chat-role-channels", roleChannels);
+  row.classList.toggle("chat-name-own-line", !theme.roleChannels && theme.layout === "stack" && theme.nameOnOwnLine);
   row.classList.toggle("chat-small-caps", theme.smallCaps);
   row.classList.toggle("chat-hide-names", theme.hideNames);
   row.classList.toggle("chat-readable-names", theme.readableNames && theme.nameColorMode === "tag");
@@ -1797,8 +1933,9 @@ function applyLineThemeClasses(row: HTMLElement, theme: ThemeConfig): void {
   row.classList.toggle("chat-box-name-plate", Boolean(namePlate));
 }
 
-function isHighlighted(row: HTMLElement): boolean {
-  return row.classList.contains("chat-highlighted") || row.classList.contains("chat-reaction-highlight");
+function isHighlighted(row: HTMLElement, theme: ThemeConfig): boolean {
+  return row.classList.contains("chat-reaction-highlight") ||
+    (row.classList.contains("chat-highlighted") && !theme.roleChannels);
 }
 
 function setEmoteImageHeight(image: HTMLImageElement, theme: ThemeConfig, gigantified = false): void {

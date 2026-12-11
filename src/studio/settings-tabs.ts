@@ -4,7 +4,7 @@ import { FEATURES, featureEnabled, type FeatureFlags } from "../shared/features"
 const ALL_SETTINGS_TABS = [
   { id: "appearance", groups: ["Text", "Colors", "Panel"] },
   { id: "layout", groups: ["Layout"] },
-  { id: "messages", groups: ["Messages"] },
+  { id: "messages", groups: ["Messages", "Role Channels"] },
   { id: "boxes", groups: ["Boxes"] },
   { id: "emotes-effects", groups: ["Emotes & Effects"] },
   { id: "reactions", groups: ["Reactions"] },

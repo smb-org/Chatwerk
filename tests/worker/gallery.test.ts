@@ -46,6 +46,14 @@ async function copyLook(ownerId: string, overlayId: string, slug: string, key = 
   }), environment);
 }
 
+async function applyAdventureLook(ownerId: string, overlayId: string, language: "de" | "en" = "de", key = crypto.randomUUID()) {
+  return handleApiRequest(await requestAs(ownerId, `https://chatwerk.test/api/overlays/${overlayId}/adventure-look`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "Idempotency-Key": key },
+    body: JSON.stringify({ language }),
+  }), apiEnv());
+}
+
 async function undoLook(ownerId: string, overlayId: string, snapshotId: string, expectedRevision: number) {
   return handleApiRequest(await requestAs(ownerId, `https://chatwerk.test/api/overlays/${overlayId}/undo`, {
     method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ snapshotId, expectedRevision }),
@@ -314,6 +322,35 @@ describe("look gallery API", () => {
     });
     expect(undo?.status).toBe(200);
     expect(snapshot.config).toMatchObject(original);
+  });
+
+  it("applies the localized adventure preset through the shared-look undo path", async () => {
+    const owner = await seedOverlay(env.DB);
+    const stub = overlayObject(owner.overlayId);
+    await stub.save({ fontSize: 24, channels: ["target_room"] }, 0, 1);
+
+    const response = await applyAdventureLook(owner.ownerId, owner.overlayId);
+    expect(response?.status).toBe(200);
+    const applied = await response?.json() as { revision: number; snapshotId: string; config: Record<string, unknown> };
+    const current = await stub.get(1);
+    const undone = await undoLook(owner.ownerId, owner.overlayId, applied.snapshotId, applied.revision);
+    const restored = await stub.get(1);
+
+    expect(applied.config).toMatchObject({
+      roleChannels: true,
+      roleChannelModeratorName: "Offizier",
+      boxStyle: "custom",
+      boxScope: "chat",
+      backgroundColor: "#000000",
+      backgroundOpacity: 0.85,
+      boxAccentColor: "#B98A2F",
+      boxBorderWidth: 2,
+      fontFamily: "Cinzel",
+      channels: ["target_room"],
+    });
+    expect(current.config).toMatchObject(applied.config);
+    expect(undone?.status).toBe(200);
+    expect(restored.config).toMatchObject({ fontSize: 24, channels: ["target_room"], boxStyle: "none" });
   });
 
   it("disables existing custom CSS on copy when the enabled flag was absent", async () => {
