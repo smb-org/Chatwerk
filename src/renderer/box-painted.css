@@ -144,6 +144,10 @@
   min-height: var(--paint-figure);
 }
 
+#chat[data-layout="ticker"] .chat-line[data-box-painted="true"][data-box-style="weihnachten"]:not(.chat-box-frame) {
+  min-height: 0;
+}
+
 .chat-line[data-box-painted="true"]:not(#chat):not(.chat-box-frame)[data-box-accent-target="frame"]:not([data-box-accent-default="true"]).chat-highlighted:not(.chat-role-channels)::before,
 .chat-line[data-box-painted="true"]:not(#chat):not(.chat-box-frame)[data-box-accent-target="frame"]:not([data-box-accent-default="true"]).chat-reaction-highlight:not(.chat-role-channels)::before {
   border-color: var(--paint-line);
