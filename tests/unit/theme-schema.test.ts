@@ -152,7 +152,7 @@ describe("theme schema", () => {
     expect(Object.keys(themeCssVariables(DEFAULTS))).toEqual(fields
       .filter((field) => ![
         "channels", "hideNumbers", "filterWords", "filterPrefixes", "hideBots", "showSharedChat", "botNames",
-        "boxStyle", "boxScope", "boxAccentColor", "boxAccentSource", "boxWidth", "boxStyleFont", "boxBorderWidth", "boxRadius",
+        "boxStyle", "boxScope", "boxFigure", "boxAccentColor", "boxAccentSource", "boxWidth", "boxStyleFont", "boxBorderWidth", "boxRadius",
         "boxCorners", "boxGlow", "boxPadding", "boxNamePlate",
       ].includes(field))
       .map(cssVariableName));
@@ -426,6 +426,7 @@ describe("theme schema", () => {
     expect(DEFAULTS).toMatchObject({
       boxStyle: "none",
       boxScope: "message",
+      boxFigure: "newest",
       boxAccentColor: "#35c8ff",
       boxAccentSource: "fixed",
       boxWidth: "fit",
@@ -441,6 +442,11 @@ describe("theme schema", () => {
     const saved = validateTheme({ schemaVersion: 1, boxStyle: "neon", boxAccentColor: "#35c8ff", boxWidth: "full" });
     expect(saved).toMatchObject({ schemaVersion: 1, boxStyle: "neon", boxAccentColor: "#35c8ff", boxWidth: "full" });
     expect(validateTheme({ schemaVersion: 1, boxScope: "chat" })).toMatchObject({ schemaVersion: 1, boxScope: "chat" });
+    expect(validateTheme({ schemaVersion: 1, boxFigure: "all" })).toMatchObject({ schemaVersion: 1, boxFigure: "all" });
+    expect(validateTheme({ schemaVersion: 1, boxStyle: "kirschzweig", boxFigure: "all" }))
+      .toMatchObject({ schemaVersion: 1, boxStyle: "kirschzweig", boxFigure: "all" });
+    expect(validateShareableTheme({ boxFigure: "off" })).toMatchObject({ boxFigure: "off" });
+    expect(() => validateTheme({ boxFigure: "sometimes" })).toThrow();
     expect(() => validateTheme({ boxScope: "overlay" })).toThrow();
     expect(validateTheme({ schemaVersion: 1, boxStyle: "future-style" }).boxStyle).toBe("none");
     expect(validateTheme({ schemaVersion: 1, boxStyle: "custom", boxBorderWidth: 6, boxCorners: "cut" }))
@@ -451,7 +457,7 @@ describe("theme schema", () => {
     expect(() => validateTheme({ boxPadding: 25 })).toThrow();
 
     const shareableValues = {
-      boxStyle: "neon", boxScope: "chat", boxAccentColor: "#123456", boxAccentSource: "name", boxWidth: "full",
+      boxStyle: "neon", boxScope: "chat", boxFigure: "all", boxAccentColor: "#123456", boxAccentSource: "name", boxWidth: "full",
       boxStyleFont: false, boxBorderWidth: 6, boxRadius: 16, boxCorners: "cut", boxGlow: true, boxPadding: 20,
       boxNamePlate: false,
     } as const;

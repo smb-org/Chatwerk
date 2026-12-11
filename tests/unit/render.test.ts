@@ -1,12 +1,12 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { JSDOM } from "jsdom";
-import { DEFAULTS, ensureReadableNameColor, estimateTextLegibility, ROLE_CHANNEL_DEFINITIONS, validateTheme } from "../../src/shared/theme";
+import { DEFAULTS, ensureReadableNameColor, ensureTagColorContrast, estimateTextLegibility, ROLE_CHANNEL_DEFINITIONS, validateTheme } from "../../src/shared/theme";
 import { createChatRenderer } from "../../src/renderer/render";
 import { parseIrcLine } from "../../src/renderer/irc-parse";
 import { createEmoteLookup, type EmoteAsset } from "../../src/renderer/emotes";
 import { createBadgeLookup } from "../../src/renderer/badges";
 import { buildPaintStyle, createPaintLookup } from "../../src/renderer/paints";
-import { BOX_STYLE_IDS, BOX_STYLE_REGISTRY, type BoxStyleDefinition, type BoxStyleId } from "../../src/shared/box-styles";
+import { BOX_STYLE_IDS, BOX_STYLE_REGISTRY, boxStyleTextColor } from "../../src/shared/box-styles";
 
 const dom = new JSDOM("<!doctype html><main id='chat'></main>");
 const root = dom.window.document.querySelector("main") as HTMLElement;
@@ -213,33 +213,101 @@ describe("text renderer", () => {
     renderer.dispose();
   });
 
-  it("keeps an optional newest-message figure once on the persistent chat frame", () => {
-    const registry = BOX_STYLE_REGISTRY as unknown as Record<BoxStyleId, BoxStyleDefinition>;
-    const original = registry.neon;
-    registry.neon = { ...original, figure: { asset: "/assets/test-figure.svg", anchor: "top-right", visibility: "newest" } };
-    try {
-      const renderer = createChatRenderer({
-        root,
-        theme: validateTheme({ ...DEFAULTS, boxScope: "chat", boxStyle: "neon", motion: "none" }),
-        scheduler: (callback) => { callback(); return 1; },
-      });
-      renderer.handle(parseIrcLine("@id=frame-figure-one :viewer!viewer@host PRIVMSG #room :first")!);
-      renderer.handle(parseIrcLine("@id=frame-figure-two :viewer!viewer@host PRIVMSG #room :second")!);
+  it("applies newest, all, and off figure rules in message and chat scope", () => {
+    for (const boxScope of ["message", "chat"] as const) {
+      for (const boxFigure of ["newest", "all", "off"] as const) {
+        const renderer = createChatRenderer({
+          root,
+          theme: validateTheme({ ...DEFAULTS, boxScope, boxStyle: "katze", boxFigure, motion: "none" }),
+          scheduler: (callback) => { callback(); return 1; },
+        });
+        renderer.handle(parseIrcLine("@id=cat-one :viewer!viewer@host PRIVMSG #room :first")!);
+        renderer.handle(parseIrcLine("@id=cat-two :viewer!viewer@host PRIVMSG #room :second")!);
 
-      const frame = root.querySelector<HTMLElement>(".chat-box-frame")!;
-      expect(frame.querySelectorAll(".chat-box-figure")).toHaveLength(1);
-      expect(frame.querySelector<HTMLElement>(".chat-box-figure")?.dataset.anchor).toBe("top-right");
-      expect(frame.dataset.boxFigureVisible).toBe("true");
-      expect(root.querySelectorAll(".chat-line:not(.chat-box-frame) .chat-box-figure")).toHaveLength(0);
+        const rows = [...root.querySelectorAll<HTMLElement>(".chat-line:not(.chat-box-frame)")];
+        const visibleCharacters = root.querySelectorAll('.chat-box-figure[data-kind="character"][data-visible="true"]');
+        expect(visibleCharacters).toHaveLength(boxFigure === "off" ? 0 : boxScope === "chat" ? 1 : boxFigure === "all" ? 2 : 1);
+        if (boxScope === "message") {
+          expect(root.querySelectorAll('.chat-line:not(.chat-box-frame) .chat-box-figure')).toHaveLength(
+            boxFigure === "off" ? 0 : boxFigure === "newest" ? 1 : 2,
+          );
+        }
+        if (boxScope === "message" && boxFigure === "newest") {
+          expect(rows.map((row) => row.classList.contains("chat-line-newest"))).toEqual([false, true]);
+          expect(rows.map((row) => row.style.getPropertyValue("--paint-message-overhang-top")))
+            .toEqual(["0.9em", "0.9em"]);
+          expect(rows.map((row) => row.style.getPropertyValue("--paint-message-overhang-bottom")))
+            .toEqual(["0em", "0em"]);
+        }
 
-      renderer.clear();
-      expect(root.querySelector(".chat-box-frame")).toBe(frame);
-      expect(frame.dataset.boxFigureVisible).toBe("false");
-      expect(frame.querySelectorAll(".chat-box-figure")).toHaveLength(1);
-      renderer.dispose();
-    } finally {
-      registry.neon = original;
+        const figuresBeforeUnrelatedThemeChange = [...root.querySelectorAll<HTMLImageElement>(".chat-box-figure")];
+        renderer.setTheme(validateTheme({ ...DEFAULTS, boxScope, boxStyle: "katze", boxFigure, textColor: "#123456", motion: "none" }));
+        const figuresAfterUnrelatedThemeChange = [...root.querySelectorAll<HTMLImageElement>(".chat-box-figure")];
+        expect(figuresAfterUnrelatedThemeChange).toHaveLength(figuresBeforeUnrelatedThemeChange.length);
+        figuresAfterUnrelatedThemeChange.forEach((figure, index) => expect(figure).toBe(figuresBeforeUnrelatedThemeChange[index]));
+
+        renderer.setTheme(validateTheme({ ...DEFAULTS, boxScope, boxStyle: "kirschzweig", boxFigure, motion: "none" }));
+        const ornaments = root.querySelectorAll('.chat-box-figure[data-kind="ornament"][data-visible="true"]');
+        expect(ornaments).toHaveLength(boxFigure === "off" ? 0 : boxScope === "chat" ? 1 : 2);
+        renderer.setTheme(validateTheme({ ...DEFAULTS, boxScope, boxStyle: "none", boxFigure, motion: "none" }));
+        expect(root.querySelectorAll(".chat-box-figure")).toHaveLength(0);
+        expect(rows.every((row) => !row.hasAttribute("data-box-painted"))).toBe(true);
+        renderer.dispose();
+      }
     }
+  });
+
+  it("restores newest Cat art after a reaction refreshes the newest row through the renderer", () => {
+    const renderer = createChatRenderer({
+      root,
+      theme: validateTheme({
+        ...DEFAULTS,
+        boxScope: "message",
+        boxStyle: "katze",
+        boxFigure: "newest",
+        reactionIntensity: 0,
+        reactionSoundEnabled: false,
+        motion: "none",
+      }),
+      scheduler: (callback) => { callback(); return 1; },
+    });
+    const historicalRaid = parseIrcLine(
+      "@id=cat-newest-raid;historical=1;msg-id=raid;msg-param-viewerCount=4 :tmi.twitch.tv USERNOTICE #room :Raid",
+    )!;
+    const liveRaid = parseIrcLine(
+      "@id=cat-newest-raid;msg-id=raid;msg-param-viewerCount=4 :tmi.twitch.tv USERNOTICE #room :Raid",
+    )!;
+
+    renderer.handle(historicalRaid);
+    const row = root.querySelector<HTMLElement>(".chat-line-newest")!;
+    expect(row.querySelectorAll('.chat-box-figure[data-kind="character"]')).toHaveLength(1);
+    expect(row.querySelector<HTMLImageElement>('.chat-box-figure[data-kind="character"]')?.dataset.visible).toBe("true");
+
+    renderer.handle(liveRaid);
+    expect(row.classList.contains("chat-reaction-highlight")).toBe(true);
+    expect(row.querySelectorAll('.chat-box-figure[data-kind="character"]')).toHaveLength(1);
+    expect(row.querySelector<HTMLImageElement>('.chat-box-figure[data-kind="character"]')?.dataset.visible).toBe("true");
+    renderer.dispose();
+  });
+
+  it("reserves each bottom ornament column for chat-scope rows, including styles with a top figure", () => {
+    const renderer = createChatRenderer({
+      root,
+      theme: validateTheme({ ...DEFAULTS, boxScope: "chat", boxStyle: "ostern", boxFigure: "all", motion: "none" }),
+      scheduler: (callback) => { callback(); return 1; },
+    });
+    renderer.handle(parseIrcLine("@id=ornament-columns :viewer!viewer@host PRIVMSG #room :message")!);
+    const row = root.querySelector<HTMLElement>(".chat-line:not(.chat-box-frame)")!;
+
+    for (const id of BOX_STYLE_IDS.filter((styleId) => BOX_STYLE_REGISTRY[styleId].painted)) {
+      renderer.setTheme(validateTheme({ ...DEFAULTS, boxScope: "chat", boxStyle: id, boxFigure: "all", motion: "none" }));
+      const expected = [...new Set((BOX_STYLE_REGISTRY[id].figures ?? [])
+        .filter((figure) => figure.kind === "ornament" && figure.size !== "root" &&
+          (figure.anchor === "bottom-left" || figure.anchor === "bottom-right"))
+        .map((figure) => figure.anchor === "bottom-left" ? "left" : "right"))];
+      expect((row.dataset.paintColumn ?? "").split(" ").filter(Boolean), `${id} reserves bottom ornament columns`).toEqual(expected);
+    }
+    renderer.dispose();
   });
 
   it("keeps a flat chat frame around a ticker even when its active row is cleared", () => {
@@ -2394,6 +2462,32 @@ describe("text renderer", () => {
     expect(line.querySelector<HTMLElement>(".chat-message")?.style.color).toBe("rgb(255, 128, 255)");
     expect(name.classList.contains("chat-name-painted")).toBe(true);
     expect(name.style.getPropertyValue("background-image")).toContain("linear-gradient");
+    renderer.dispose();
+  });
+
+  it.each(["none", "tiefsee"] as const)("uses role-aware highlight state on first render with box style %s", (boxStyle) => {
+    const theme = {
+      ...DEFAULTS,
+      roleChannels: true,
+      boxStyle,
+      textColor: "#ffffff",
+      backgroundColor: "#111111",
+      reactionSoundEnabled: false,
+    };
+    const renderer = createChatRenderer({ root, theme, scheduler: (callback) => callback() });
+    renderer.handle(parseIrcLine("@id=role-initial-highlight;display-name=Viewer;color=#ffffff;msg-id=highlighted-message :viewer!viewer@host PRIVMSG #room :highlight")!);
+
+    const line = root.querySelector<HTMLElement>(".chat-line")!;
+    const name = line.querySelector<HTMLElement>(".chat-name")!;
+    const expected = boxStyle === "none"
+      ? ensureTagColorContrast("#ffffff", theme)
+      : boxStyleTextColor("#ffffff", BOX_STYLE_REGISTRY.tiefsee.paint!.surface, BOX_STYLE_REGISTRY.tiefsee.tone);
+    const expectedStyle = dom.window.document.createElement("span");
+    expectedStyle.style.color = expected;
+
+    expect(line.classList.contains("chat-highlighted")).toBe(true);
+    expect(line.classList.contains("chat-role-channels")).toBe(true);
+    expect(name.style.color).toBe(expectedStyle.style.color);
     renderer.dispose();
   });
 

@@ -1,11 +1,19 @@
 import { mkdirSync } from "node:fs";
 import path from "node:path";
 import { expect, test, type Page } from "@playwright/test";
+import { BOX_STYLE_IDS, BOX_STYLE_REGISTRY, type BoxStyleId } from "../../src/shared/box-styles";
 import { createAdventureLookPatch, DEFAULTS, ROLE_CHANNEL_IDS, type ThemeConfig } from "../../src/shared/theme";
 import { seedStudioSession, setRange, setThemeChecked, setThemeChoice } from "./studio-session";
 
-const shots = "/private/tmp/claude-501/s/105303862073/scratchpad/shots71c";
+let shots = "";
 const screenshotBackground = "radial-gradient(ellipse at 18% 12%, rgba(116,89,73,.55), transparent 34%),radial-gradient(ellipse at 83% 74%, rgba(44,81,83,.65), transparent 38%),linear-gradient(142deg,#202a2d,#515b5e 48%,#29383a)";
+const paintedStyleLabels: Partial<Record<BoxStyleId, string>> = {
+  katze: "Cat", mond: "Sleepy moon", roboter: "Robot", planeten: "Planets", astronaut: "Astronaut",
+  drache: "Dragon", trank: "Potion", gruft: "Crypt", pergament: "Parchment", wald: "Enchanted forest",
+  tiefsee: "Deep sea", kirschzweig: "Cherry branch", mondbluete: "Moon blossom", bluetengirlande: "Flower garland",
+  wildblumen: "Wildflower meadow", schneefuchs: "Snow fox", kuerbis: "Pumpkin", weihnachten: "Christmas",
+  ostern: "Easter", silvester: "New Year",
+};
 
 interface OverlayShot {
   id: string;
@@ -13,8 +21,9 @@ interface OverlayShot {
   theme: ThemeConfig;
 }
 
-test("role channels work in Studio, wrap cleanly, and render with message and chat boxes", async ({ page }) => {
+test("role channels work in Studio, wrap cleanly, and render with message and chat boxes", async ({ page }, testInfo) => {
   test.setTimeout(240_000);
+  shots = process.env.CHATWERK_ROLE_SHOTS ?? testInfo.outputPath("shots");
   mkdirSync(shots, { recursive: true });
   const identity = await seedStudioSession(page);
   await page.addInitScript(() => {
@@ -230,6 +239,40 @@ test("role channels work in Studio, wrap cleanly, and render with message and ch
   await captureOverlayShots(page, boxShots, 4, path.join(shots, "boxes.png"));
 });
 
+test("captures role-channel grids for all painted styles in both scopes", async ({ page }, testInfo) => {
+  test.setTimeout(900_000);
+  shots = process.env.CHATWERK_ROLE_SHOTS ?? testInfo.outputPath("shots");
+  mkdirSync(shots, { recursive: true });
+  await page.setViewportSize({ width: 1_720, height: 2_400 });
+  await page.goto("/overlay#client=studio");
+  const shared: ThemeConfig = {
+    ...DEFAULTS,
+    roleChannels: true,
+    showBadges: true,
+    maxLines: 20,
+    maxChatHeight: 0,
+    motion: "none",
+    reactionSoundEnabled: false,
+    fontSize: 14,
+    spacing: 2,
+    gifHeight: 2,
+    backgroundOpacity: 0,
+    lineOrder: "name-first",
+    layout: "stack",
+    boxFigure: "all",
+    boxWidth: "full",
+  };
+  const paintedStyles = BOX_STYLE_IDS.filter((id) => BOX_STYLE_REGISTRY[id].painted);
+  const roleShots = (scope: "message" | "chat"): OverlayShot[] => paintedStyles.map((id) => ({
+    id: `roles-${scope}-${id}`,
+    label: `${paintedStyleLabels[id]} · ${scope} scope`,
+    theme: { ...shared, boxScope: scope, boxStyle: id },
+  }));
+
+  await captureOverlayShots(page, roleShots("message"), 4, path.join(shots, "roles.png"));
+  await captureOverlayShots(page, roleShots("chat"), 4, path.join(shots, "roles-chat.png"));
+});
+
 async function captureOverlayShots(page: Page, items: readonly OverlayShot[], columns: number, outputPath: string): Promise<void> {
   await page.evaluate(({ items, columns, background }) => {
     document.querySelector("#role-channel-shot-sheet")?.remove();
@@ -311,6 +354,74 @@ async function captureOverlayShots(page: Page, items: readonly OverlayShot[], co
       root.style.height = "420px";
     }, item.theme.layout);
     if (item.theme.layout !== "ticker") await expect(frame.locator(".chat-role-channel")).toHaveCount(6);
+    if (item.theme.roleChannels && item.theme.layout === "stack" &&
+      (item.theme.boxStyle === "katze" || item.theme.boxStyle === "tiefsee")) {
+      const style = item.theme.boxStyle;
+      const scope = item.theme.boxScope;
+      const broadcaster = frame.locator('.chat-line:not(.chat-box-frame) .chat-role-channel[data-role-channel="broadcaster"]')
+        .locator("xpath=../..");
+      await expect(broadcaster).toBeVisible();
+      const oneLine = await broadcaster.evaluate((row) => {
+        const top = (selector: string): number => row.querySelector<HTMLElement>(selector)!.getClientRects()[0]!.top;
+        return {
+          display: getComputedStyle(row).display,
+          channelTop: top(".chat-role-channel"),
+          nameTop: top(".chat-name"),
+          messageTop: top(".chat-message"),
+          paddingRight: Number.parseFloat(getComputedStyle(row).paddingRight) || 0,
+        };
+      });
+      expect(oneLine.display, `${style} ${scope} role text stays inline`).toBe("block");
+      expect(Math.max(oneLine.channelTop, oneLine.nameTop, oneLine.messageTop) -
+        Math.min(oneLine.channelTop, oneLine.nameTop, oneLine.messageTop), `${style} ${scope} single-line text shares a line`)
+        .toBeLessThan(1.5);
+      if (scope === "message") expect(oneLine.paddingRight, `${style} keeps its character column`).toBeGreaterThan(0);
+
+      const characterAnchor = BOX_STYLE_REGISTRY[style].figures?.find((item) => item.kind === "character")?.anchor;
+      expect(characterAnchor, `${style} registers a character anchor`).toBeTruthy();
+      const figure = scope === "message"
+        ? broadcaster.locator(`.chat-box-figure[data-anchor="${characterAnchor}"]`)
+        : frame.locator(`.chat-box-frame[data-box-style="${style}"] .chat-box-figure[data-anchor="${characterAnchor}"]`);
+      await expect(figure, `${style} ${scope} keeps its character figure`).toBeVisible();
+      await broadcaster.locator(".chat-message").evaluate((message) => {
+        message.textContent = "A painted role message wraps continuously beside the channel, badges and name. ".repeat(2);
+      });
+      const wrapped = await broadcaster.evaluate((row) => {
+        const message = row.querySelector<HTMLElement>(".chat-message")!;
+        const range = document.createRange();
+        range.selectNodeContents(message);
+        const rects = [...range.getClientRects()];
+        return {
+          rowLeft: row.getBoundingClientRect().left,
+          paddingLeft: Number.parseFloat(getComputedStyle(row).paddingLeft) || 0,
+          messageRects: rects.map((rect) => ({ left: rect.left, top: rect.top })),
+        };
+      });
+      expect(new Set(wrapped.messageRects.map((rect) => rect.top)).size,
+        `${style} ${scope} message wraps over several lines`).toBeGreaterThan(1);
+      const continuedLineLeft = Math.min(...wrapped.messageRects
+        .filter((rect) => rect.top > wrapped.messageRects[0]!.top + 0.5)
+        .map((rect) => rect.left));
+      expect(continuedLineLeft, `${style} ${scope} wrapped text returns to the figure-safe text inset`)
+        .toBeCloseTo(wrapped.rowLeft + wrapped.paddingLeft, 0);
+      await broadcaster.locator(".chat-message").evaluate((message) => { message.textContent = "The room is ready."; });
+    }
+    if (item.theme.roleChannels && item.theme.layout === "stack" && item.theme.boxScope === "message" &&
+      item.theme.boxStyle === "astronaut") {
+      const highlighted = frame.locator('.chat-line.chat-role-channels .chat-role-channel[data-role-channel="highlighted"]')
+        .locator("xpath=../..");
+      const accentTheme = { ...item.theme, boxAccentColor: "#ff0000" };
+      await page.evaluate(({ id, theme }) => {
+        const iframe = document.getElementById(id) as HTMLIFrameElement;
+        iframe.contentWindow?.postMessage({ type: "chatwerk:studio-theme", theme }, "*");
+      }, { id: item.id, theme: accentTheme });
+      await expect.poll(() => highlighted.evaluate((row) => getComputedStyle(row, "::before").borderTopColor))
+        .toBe("rgb(255, 0, 0)");
+      await page.evaluate(({ id, theme }) => {
+        const iframe = document.getElementById(id) as HTMLIFrameElement;
+        iframe.contentWindow?.postMessage({ type: "chatwerk:studio-theme", theme }, "*");
+      }, { id: item.id, theme: item.theme });
+    }
     if (item.theme.lineOrder === "message-first") {
       const everyoneRow = frame.locator('.chat-line:not(.chat-has-gif) .chat-role-channel[data-role-channel="everyone"]').locator("xpath=../..");
       const messageLayout = await everyoneRow.evaluate((row) => {

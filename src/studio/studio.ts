@@ -1,5 +1,6 @@
 import "./studio.css";
 import "../renderer/box-styles.css";
+import "../renderer/box-painted.css";
 import {
   DEFAULTS,
   FONT_FAMILIES,
@@ -26,7 +27,7 @@ import { applyTranslations } from "./i18n-dom";
 import { countOutdatedOutputs } from "./build-status";
 import { initialLoadRetryDelayMs } from "./retry";
 import { isSettingsFieldEnabled, isSettingsRehearsalEnabled, SETTINGS_TABS, type SettingsTabId } from "./settings-tabs";
-import { createBoxSettingsPanel, syncBoxSettingsPanel } from "./box-page";
+import { activateBoxStyleAssets, createBoxSettingsPanel, syncBoxSettingsPanel } from "./box-page";
 import {
   calculatePreviewCanvasGeometry,
   clampPreviewPosition,
@@ -562,6 +563,10 @@ function renderThemeControls(): void {
     controlsRoot.appendChild(panel);
   }
   updateSettingsTabState();
+  if (selectedSettingsTab === "boxes") {
+    const boxPanel = controlsRoot.querySelector<HTMLElement>("#settings-tabpanel-boxes .box-settings");
+    if (boxPanel) activateBoxStyleAssets(boxPanel);
+  }
   syncControlAvailability();
   if (featureEnabled("hypeTrain")) void refreshHypeTrainConsent();
 }
@@ -582,6 +587,10 @@ function settingsTabLabel(id: SettingsTabId): string {
 function selectSettingsTab(id: SettingsTabId, focusTab = false): void {
   selectedSettingsTab = id;
   updateSettingsTabState();
+  if (id === "boxes") {
+    const boxPanel = controlsRoot.querySelector<HTMLElement>("#settings-tabpanel-boxes .box-settings");
+    if (boxPanel) activateBoxStyleAssets(boxPanel);
+  }
   settingsScroll.scrollTop = 0;
   try { localStorage.setItem(SETTINGS_TAB_STORAGE_KEY, id); } catch { /* Tab choice is still kept in memory. */ }
   if (focusTab) settingsTabsRoot.querySelector<HTMLButtonElement>(`#settings-tab-${id}`)?.focus();

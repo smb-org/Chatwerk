@@ -63,7 +63,9 @@ test("settings tabs own every non-channel theme field and translate Appearance",
       .map(([name]) => name);
     expect(actual).toEqual(expected);
   }
-  await expect(page.locator("#settings-tabpanel-boxes #box-style-options [role=radio]")).toHaveCount(17);
+  await expect(page.locator("#settings-tabpanel-boxes #box-style-options [role=radio]")).toHaveCount(37);
+  await expect(page.locator('#settings-tabpanel-boxes [data-box-category="nature"]')).toHaveText("Nature");
+  await expect(page.locator('#settings-tabpanel-boxes [data-box-category="season"]')).toHaveText("Seasons");
 
   await page.locator("#account-menu > summary").click();
   await page.locator("#language-de").click();

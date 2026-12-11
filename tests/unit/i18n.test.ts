@@ -33,7 +33,8 @@ describe("Studio translations", () => {
 
   it("localizes every message box field used by the shared look summary", () => {
     for (const key of [
-      "fieldBoxStyle", "fieldBoxScope", "boxScopeMessage", "boxScopeChat", "fieldBoxAccentColor", "fieldBoxAccentSource", "fieldBoxWidth", "fieldBoxStyleFont",
+      "fieldBoxStyle", "fieldBoxScope", "boxScopeMessage", "boxScopeChat", "fieldBoxFigure", "boxFigureNewest", "boxFigureAll", "boxFigureOff",
+      "boxCategoryNature", "boxCategorySeason", "fieldBoxAccentColor", "fieldBoxAccentSource", "fieldBoxWidth", "fieldBoxStyleFont",
       "fieldBoxBorderWidth", "fieldBoxRadius", "fieldBoxCorners", "fieldBoxGlow", "fieldBoxPadding", "fieldBoxNamePlate",
     ]) {
       expect(load("en")[key], `English translation missing ${key}`).toBeTruthy();

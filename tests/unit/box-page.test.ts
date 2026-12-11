@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { JSDOM } from "jsdom";
 import { DEFAULTS, validateTheme, type ThemeConfig, type ThemeFieldName, type ThemeValues } from "../../src/shared/theme";
-import { createBoxSettingsPanel, syncBoxSettingsPanel } from "../../src/studio/box-page";
+import { activateBoxStyleAssets, createBoxSettingsPanel, syncBoxSettingsPanel } from "../../src/studio/box-page";
 
 let dom: JSDOM | undefined;
 
@@ -27,14 +27,47 @@ describe("Studio box settings", () => {
     });
     dom.window.document.body.appendChild(panel);
 
-    expect(panel.querySelectorAll("#box-style-options [role=radio]")).toHaveLength(17);
+    expect(panel.querySelectorAll("#box-style-options [role=radio]")).toHaveLength(37);
     expect(panel.querySelector("#box-style-options [role=radio][aria-checked=true]")?.getAttribute("data-box-style-option"))
       .toBe("none");
-    expect(panel.querySelector("#box-category-filters [data-box-category=nature]")).toBeNull();
+    expect(panel.querySelector("#box-category-filters [data-box-category=nature]")?.textContent).toBe("Natur");
+    expect(panel.querySelector("#box-category-filters [data-box-category=season]")?.textContent).toBe("Jahreszeiten");
     expect(panel.querySelector("#box-kit-controls")).not.toBeNull();
     expect([...panel.querySelectorAll<HTMLInputElement>("[data-box-kit-control]")].every((control) => control.disabled)).toBe(true);
     expect(panel.querySelector(".box-settings-controls")!.compareDocumentPosition(panel.querySelector(".box-picker")!))
       .toBe(dom.window.Node.DOCUMENT_POSITION_FOLLOWING);
+  });
+
+  it("keeps Figures in place and disables it only for styles without artwork", () => {
+    dom = new JSDOM("<!doctype html><body></body>", { url: "https://chatwerk.test" });
+    let theme: ThemeConfig = DEFAULTS;
+    const setThemeField = <K extends ThemeFieldName>(name: K, value: ThemeValues[K]): boolean => {
+      theme = validateTheme({ ...theme, [name]: value });
+      return true;
+    };
+    const panel = createBoxSettingsPanel({ document: dom.window.document, language: "en", getTheme: () => theme, setThemeField });
+    dom.window.document.body.appendChild(panel);
+    expect(panel.querySelector('[data-box-style-option="katze"] .chat-box-figure')?.getAttribute("src")).toBeNull();
+    activateBoxStyleAssets(panel);
+    expect(panel.querySelector('[data-box-style-option="katze"] .chat-box-figure')?.getAttribute("src"))
+      .toBe("/assets/boxes/katze.webp");
+
+    const figures = panel.querySelector<HTMLFieldSetElement>('[data-box-field="boxFigure"]')!;
+    const geometry = () => {
+      const { x, y, width, height } = figures.getBoundingClientRect();
+      return [x, y, width, height];
+    };
+    const before = geometry();
+    expect(figures.disabled).toBe(true);
+    panel.querySelector<HTMLButtonElement>('[data-box-style-option="katze"]')!.click();
+    expect(figures.disabled).toBe(false);
+    expect(geometry()).toEqual(before);
+
+    panel.querySelector<HTMLInputElement>('input[name="theme-boxFigure"][value="all"]')!.click();
+    expect(theme.boxFigure).toBe("all");
+    panel.querySelector<HTMLButtonElement>('[data-box-style-option="neon"]')!.click();
+    expect(figures.disabled).toBe(true);
+    expect(geometry()).toEqual(before);
   });
 
   it("enables the custom kit only for Custom and filters cards without changing the selected theme", () => {

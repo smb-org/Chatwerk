@@ -1,7 +1,7 @@
 import { mkdirSync } from "node:fs";
 import path from "node:path";
 import { expect, test, type Page } from "@playwright/test";
-import { BOX_STYLE_IDS, BOX_STYLE_REGISTRY, type BoxStyleId } from "../../src/shared/box-styles";
+import { BOX_STYLE_IDS, BOX_STYLE_REGISTRY, type BoxStyleDefinition, type BoxStyleId } from "../../src/shared/box-styles";
 import { DEFAULTS } from "../../src/shared/theme";
 import { fillThemeControl, seedStudioSession, setRange, setThemeChecked, setThemeChoice } from "./studio-session";
 
@@ -13,12 +13,26 @@ const styleLabels: Readonly<Record<BoxStyleId, string>> = {
   stick: "Patch", hologramm: "Hologram", hud: "Ship HUD", terminal: "Terminal", platine: "Circuit board",
   warnband: "Hazard stripe", runenstein: "Runestone", elfenranke: "Elven vine", pixel: "Pixel dialog",
   fenster: "Retro window", synthwave: "Synthwave", comic: "Comic",
+  katze: "Cat", mond: "Sleepy moon", roboter: "Robot", planeten: "Planets", astronaut: "Astronaut",
+  drache: "Dragon", trank: "Potion", gruft: "Crypt", pergament: "Parchment", wald: "Enchanted forest",
+  tiefsee: "Deep sea", kirschzweig: "Cherry branch", mondbluete: "Moon blossom", bluetengirlande: "Flower garland",
+  wildblumen: "Wildflower meadow", schneefuchs: "Snow fox", kuerbis: "Pumpkin", weihnachten: "Christmas",
+  ostern: "Easter", silvester: "New Year",
 };
+
+function contrastSurfaces(style: BoxStyleDefinition): string[] {
+  if (!style.paint) return [style.surface];
+  const gradient = style.paint.surface;
+  const linearGradients = [...gradient.matchAll(/linear-gradient\(([^)]*)\)/giu)];
+  const stops = linearGradients.flatMap(([, value]) =>
+    [...(value ?? "").matchAll(/#([\da-f]{6})\b/giu)].map(([, hex]) => `#${hex}`));
+  return [...new Set(stops.length > 0 ? stops : [style.surface])];
+}
 
 interface OverlayScreenshot {
   id: string;
   label: string;
-  width: 400;
+  width: number;
   height: 420;
   theme: typeof DEFAULTS;
 }
@@ -91,6 +105,8 @@ async function captureOverlayScreenshotSheet(
     await expect(chat).toHaveAttribute("data-box-style", item.theme.boxStyle);
     await expect.poll(() => chat.locator('.chat-line:not(.chat-box-frame) .chat-name').filter({ hasText: /sample_/u }).count())
       .toBeGreaterThan(0);
+    await expect.poll(() => chat.locator(".chat-box-figure").evaluateAll((images) =>
+      images.every((image) => (image as HTMLImageElement).complete && (image as HTMLImageElement).naturalWidth > 0))).toBe(true);
     await frame.locator("body").evaluate(() => document.fonts.ready);
     await frame.locator("body").evaluate((body, background) => {
       body.ownerDocument.documentElement.style.background = background;
@@ -246,7 +262,7 @@ test("message boxes render at 400px and 150px and keep the Studio picker steady"
 
   const boxTab = page.getByRole("tab", { name: "Boxes", exact: true });
   await boxTab.click();
-  await expect(page.locator("#box-style-options [role=radio]")).toHaveCount(17);
+  await expect(page.locator("#box-style-options [role=radio]")).toHaveCount(37);
   const controls = page.locator(".box-settings-controls");
   const pickerRegion = page.locator(".box-picker-region");
   const fixedGeometry = async () => ({ controls: await controls.boundingBox(), picker: await pickerRegion.boundingBox() });
@@ -418,7 +434,7 @@ test("message boxes render at 400px and 150px and keep the Studio picker steady"
   const overlayFontChecks = await page.frameLocator("#studio-preview").locator("#chat").evaluate(async (root) => {
     const fonts = root.ownerDocument.fonts;
     await fonts.ready;
-    const expected = ["Oxanium", "Baloo 2", "Share Tech Mono", "Pixelify Sans", "Cinzel", "Comic Neue"];
+    const expected = ["Oxanium", "Baloo 2", "Share Tech Mono", "Pixelify Sans", "Cinzel", "Comic Neue", "Cormorant Garamond"];
     return Promise.all(expected.map(async (family) => {
       const loaded = await fonts.load(`14px "${family}"`);
       const declared = [...fonts].some((face) => face.family === family);
@@ -429,7 +445,7 @@ test("message boxes render at 400px and 150px and keep the Studio picker steady"
   expect(failedFontRequests).toEqual([]);
   await expect(page.locator("#warning-row")).not.toContainText("Ersatzschrift");
 
-  const outputDirectory = process.env.CHATWERK_BOX_SHOTS ?? testInfo.outputPath("shots69");
+  const outputDirectory = process.env.CHATWERK_BOX_SHOTS ?? testInfo.outputPath("shots70");
   mkdirSync(outputDirectory, { recursive: true });
   await setSourceWidth(page, 400);
   await page.locator("#rehearse-quiet").click();
@@ -444,10 +460,30 @@ test("message boxes render at 400px and 150px and keep the Studio picker steady"
   const boxesTab = page.locator("#settings-tab-boxes");
   await boxesTab.click();
   await expect(boxesTab).toHaveAttribute("aria-selected", "true");
-  await expect(page.locator('[data-box-style-option="neon"]')).toHaveAttribute("aria-checked", "true");
+  await page.locator('button[data-box-category="nature"]').click();
+  await expect(page.locator('button[data-box-category="nature"]')).toHaveAttribute("aria-pressed", "true");
+  await chooseBoxStyle(page, "kirschzweig");
+  await expect(page.locator('[data-box-style-option="kirschzweig"]')).toHaveAttribute("aria-checked", "true");
+  await page.frameLocator("#studio-preview").locator("#chat").evaluate((root) => root.ownerDocument.fonts.ready);
   await page.screenshot({ path: path.join(outputDirectory, "studio.png"), fullPage: false });
-  await chooseBoxStyle(page, "runenstein");
-  await page.screenshot({ path: path.join(outputDirectory, "studio-light.png"), fullPage: false });
+  await page.locator('[data-box-category="all"]').click();
+  await page.setViewportSize({ width: 1_680, height: 2_500 });
+  await page.locator("#settings-scroll").evaluate((element) => { element.scrollTop = element.scrollHeight; });
+  await page.locator("#settings-scroll").evaluate((element) => { element.scrollTop = 0; });
+  await page.addStyleTag({ content: `
+    .studio-shell { height: auto !important; min-height: 100vh; overflow: visible !important; grid-template-rows: 56px auto 64px; }
+    .workspace { min-height: 0; overflow: visible !important; }
+    .settings-panel { height: auto; grid-template-rows: 32px 44px 32px auto; }
+    .settings-scroll { height: auto; overflow: visible !important; }
+    .box-picker-region { height: auto !important; max-height: none; overflow: visible !important; }
+  ` });
+  const screenshotCards = await page.locator("#box-style-options [role=radio]").evaluateAll((cards) => cards.map((card) => {
+    const rect = card.getBoundingClientRect();
+    return { top: rect.top, bottom: rect.bottom };
+  }));
+  expect(screenshotCards, "studio-all screenshot includes every box card inside the viewport").toHaveLength(37);
+  expect(screenshotCards.every(({ top, bottom }) => top >= 0 && bottom <= 2_500)).toBe(true);
+  await page.screenshot({ path: path.join(outputDirectory, "studio-all.png"), fullPage: false });
 
   await chooseBoxStyle(page, "custom");
   await setThemeChoice(page, "boxScope", "chat");
@@ -455,23 +491,64 @@ test("message boxes render at 400px and 150px and keep the Studio picker steady"
   await setRange(page, "boxPadding", 24);
   await expect.poll(() => chat.evaluate((root) => getComputedStyle(root).paddingLeft)).toBe("24px");
 
-  const screenshotTheme = (style: BoxStyleId, scope: "chat" | "message"): typeof DEFAULTS => ({
+  const screenshotTheme = (style: BoxStyleId, scope: "chat" | "message", boxFigure: "newest" | "all" = "all"): typeof DEFAULTS => ({
     ...DEFAULTS,
     boxScope: scope,
     boxStyle: style,
+    boxFigure,
     backgroundOpacity: 0,
   });
-  const screenshotStyleIds = [...presetStyleIds, "custom" as const];
+  const screenshotStyleIds = BOX_STYLE_IDS.filter((id) => BOX_STYLE_REGISTRY[id].painted);
   const screenshotsForScope = (scope: "chat" | "message"): OverlayScreenshot[] => screenshotStyleIds.map((id) => ({
     id: `${scope}-${id}`,
     label: `${styleLabels[id]} · ${scope === "message" ? "each message" : "whole chat"}`,
     width: 400,
     height: 420,
-    theme: screenshotTheme(id, scope),
+    theme: screenshotTheme(id, scope, "all"),
   }));
   await page.setViewportSize({ width: 1_720, height: 2_200 });
   await captureOverlayScreenshotSheet(page, path.join(outputDirectory, "message.png"), screenshotsForScope("message"), 4);
   await captureOverlayScreenshotSheet(page, path.join(outputDirectory, "chat.png"), screenshotsForScope("chat"), 4);
+  const narrowStyles = ["katze", "astronaut", "kirschzweig", "tiefsee", "ostern", "silvester"] as const;
+  const narrowItems: OverlayScreenshot[] = narrowStyles.map((id) => ({
+    id: `narrow-${id}`,
+    label: styleLabels[id],
+    width: 180,
+    height: 420,
+    theme: screenshotTheme(id, "message"),
+  }));
+  await page.setViewportSize({ width: 620, height: 1_000 });
+  await captureOverlayScreenshotSheet(page, path.join(outputDirectory, "narrow.png"), narrowItems, 3);
+});
+
+test("painted static ticker rows stay on one line in narrow sources", async ({ page }) => {
+  await seedStudioSession(page);
+  await page.setViewportSize({ width: 1_440, height: 960 });
+  await page.goto("/studio");
+  await expect(page.locator("#status-visible")).toHaveText("Saved, rev 0");
+  if (await page.locator("#first-run-done").isVisible()) await page.locator("#first-run-done").click();
+  await setSourceWidth(page, 150);
+  const chat = page.frameLocator("#studio-preview").locator("#chat");
+  await setPreviewTheme(page, {
+    ...DEFAULTS,
+    boxScope: "message",
+    boxFigure: "off",
+    boxStyle: "katze",
+    boxWidth: "full",
+    fontSize: 18,
+    layout: "ticker",
+    motion: "none",
+    panelEnabled: false,
+  });
+  await setPreviewScenario(page, "quiet");
+  const row = chat.locator(".chat-line.ticker-static");
+  await expect(row).toBeVisible();
+  const layout = await row.evaluate((element) => ({
+    flexWrap: getComputedStyle(element).flexWrap,
+    height: element.getBoundingClientRect().height,
+  }));
+  expect(layout.flexWrap).toBe("nowrap");
+  expect(layout.height).toBeLessThan(42);
 });
 
 test("message text stays clear of plates and badges at every box font size", async ({ page }) => {
@@ -622,7 +699,7 @@ test("preset text and name plates stay readable on the real overlay", async ({ p
           style: boxStyle,
           outline: backgroundOpacity === 0 ? "1px" : "0px",
         })).toBe(true);
-        const result = await chat.evaluate((root, styleSurface) => {
+        const result = await chat.evaluate((root, { styleSurfaces }) => {
           const channels = (color: string): number[] => {
             const values = color.match(/[\d.]+/gu)?.map(Number) ?? [];
             if (color.startsWith("#")) {
@@ -648,6 +725,8 @@ test("preset text and name plates stay readable on the real overlay", async ({ p
             const right = luminance(backgroundChannels);
             return (Math.max(left, right) + 0.05) / (Math.min(left, right) + 0.05);
           };
+          const worstRatio = (foreground: string, backgrounds: string[]): number =>
+            Math.min(...backgrounds.map((background) => ratio(foreground, background)));
           const rows = [...root.querySelectorAll<HTMLElement>(".chat-line:not(.chat-box-frame)")];
           const failures: string[] = [];
           const highlightBackground = getComputedStyle(root).getPropertyValue("--t-highlight-background-color").trim();
@@ -656,18 +735,21 @@ test("preset text and name plates stay readable on the real overlay", async ({ p
             const name = row.querySelector<HTMLElement>(".chat-name");
             if (!message || !name) continue;
             const highlighted = row.classList.contains("chat-highlighted") || row.classList.contains("chat-reaction-highlight");
-            const messageSurface = highlighted ? highlightBackground : styleSurface;
+            const messageSurfaces = highlighted ? [highlightBackground] : styleSurfaces;
             const messageColor = getComputedStyle(message).color;
             const stroke = getComputedStyle(message).getPropertyValue("-webkit-text-stroke-width");
             if (stroke !== "0px") failures.push(`${row.dataset.boxStyle ?? row.dataset.boxChatStyle}: stroke ${stroke}`);
-            if (ratio(messageColor, messageSurface) < 7) failures.push(`${row.dataset.boxStyle ?? row.dataset.boxChatStyle}: message contrast ${ratio(messageColor, messageSurface).toFixed(2)}`);
+            const messageContrast = worstRatio(messageColor, messageSurfaces);
+            if (messageContrast < 7) failures.push(`${row.dataset.boxStyle ?? row.dataset.boxChatStyle}: message contrast ${messageContrast.toFixed(2)}`);
 
             const metadata = row.querySelector<HTMLElement>(".chat-meta");
             const metadataBackground = metadata ? getComputedStyle(metadata).backgroundColor : "transparent";
-            const nameSurface = highlighted ? highlightBackground
-              : metadataBackground !== "rgba(0, 0, 0, 0)" ? metadataBackground : styleSurface;
+            const nameSurfaces = highlighted ? [highlightBackground]
+              : metadataBackground !== "rgba(0, 0, 0, 0)" ? [metadataBackground] : styleSurfaces;
             const nameColor = getComputedStyle(name).color;
-            if (ratio(nameColor, nameSurface) < 4.5) failures.push(`${row.dataset.boxStyle ?? row.dataset.boxChatStyle}: name contrast ${ratio(nameColor, nameSurface).toFixed(2)}`);
+            const nameContrast = worstRatio(nameColor, nameSurfaces);
+            const nameMinimum = 4.5;
+            if (nameContrast < nameMinimum) failures.push(`${row.dataset.boxStyle ?? row.dataset.boxChatStyle}: name contrast ${nameContrast.toFixed(2)}`);
             if (row.classList.contains("chat-box-name-plate") && metadata) {
               const rowRect = row.getBoundingClientRect();
               const plateRect = metadata.getBoundingClientRect();
@@ -678,11 +760,52 @@ test("preset text and name plates stay readable on the real overlay", async ({ p
             }
           }
           return { rows: rows.length, failures };
-        }, BOX_STYLE_REGISTRY[boxStyle].surface);
+        }, { styleSurfaces: contrastSurfaces(BOX_STYLE_REGISTRY[boxStyle]) });
         expect(result.rows, `${boxStyle}/${boxScope}/${backgroundOpacity} has sample rows`).toBeGreaterThan(0);
         expect(result.failures, `${boxStyle}/${boxScope}/${backgroundOpacity}`).toEqual([]);
       }
     }
+  }
+});
+
+test("Crypt's inner line uses the selected accent in both scopes", async ({ page }) => {
+  await seedStudioSession(page);
+  await page.route(/\/api\/hype-train(?:\?.*)?$/u, (route) => route.fulfill({ json: { role: "owner", connected: false } }));
+  await page.setViewportSize({ width: 1_440, height: 960 });
+  await page.goto("/studio");
+  await expect(page.locator("#status-visible")).toHaveText("Saved, rev 0");
+  if (await page.locator("#first-run-done").isVisible()) await page.locator("#first-run-done").click();
+  await setSourceSize(page, 400, 1_000);
+  await setPreviewScenario(page, "quiet");
+  const chat = page.frameLocator("#studio-preview").locator("#chat");
+
+  for (const boxScope of ["message", "chat"] as const) {
+    await setPreviewTheme(page, {
+      ...DEFAULTS,
+      boxScope,
+      boxStyle: "gruft",
+      boxAccentSource: "fixed",
+      boxAccentColor: "#00ff00",
+      motion: "none",
+    });
+    await expect.poll(() => chat.evaluate((root, scope) => {
+      const element = scope === "chat"
+        ? root.querySelector<HTMLElement>(".chat-box-frame")
+        : root.querySelector<HTMLElement>('.chat-line[data-box-style="gruft"]');
+      if (!element) return undefined;
+      const style = getComputedStyle(element, "::after");
+      return {
+        display: style.display,
+        color: style.borderTopColor,
+        painted: element.dataset.boxPainted,
+        frame: element.dataset.paintFrame,
+      };
+    }, boxScope), { message: `${boxScope} Crypt draws its inner line in the selected accent` }).toEqual({
+      display: "block",
+      color: "rgb(0, 255, 0)",
+      painted: "true",
+      frame: "single",
+    });
   }
 });
 
@@ -738,15 +861,16 @@ test("light preset styles keep 7TV paints off their names", async ({ page }) => 
           const painted = name.classList.contains("chat-name-painted");
           const metadata = row.querySelector<HTMLElement>(".chat-meta");
           const plate = metadata ? getComputedStyle(metadata).backgroundColor : "transparent";
-          const background = row.classList.contains("chat-highlighted") || row.classList.contains("chat-reaction-highlight")
-            ? highlight : plate !== "rgba(0, 0, 0, 0)" ? plate : expected.surface;
+          const backgrounds = row.classList.contains("chat-highlighted") || row.classList.contains("chat-reaction-highlight")
+            ? [highlight] : plate !== "rgba(0, 0, 0, 0)" ? [plate] : expected.surface;
           const color = getComputedStyle(name).color;
-          return painted || ratio(color, background) < 4.5
-            ? [`${row.dataset.boxStyle ?? row.dataset.boxChatStyle}: painted=${painted}, contrast=${ratio(color, background).toFixed(2)}`]
+          const contrast = Math.min(...backgrounds.map((background) => ratio(color, background)));
+          return painted || contrast < 4.5
+            ? [`${row.dataset.boxStyle ?? row.dataset.boxChatStyle}: painted=${painted}, contrast=${contrast.toFixed(2)}`]
             : [];
         });
         return { rowCount: rows.length, matchingCount: matchingRows.length, paintFixtures, nameTexts, failures };
-      }, { scope: boxScope, style: boxStyle, surface: BOX_STYLE_REGISTRY[boxStyle].surface });
+      }, { scope: boxScope, style: boxStyle, surface: contrastSurfaces(BOX_STYLE_REGISTRY[boxStyle]) });
       expect(result.rowCount, `${boxStyle}/${boxScope} renders sample rows`).toBeGreaterThan(0);
       expect(result.matchingCount, `${boxStyle}/${boxScope} applies its style to sample rows`).toBe(result.rowCount);
       expect(result.paintFixtures, `${boxStyle}/${boxScope} includes painted-name fixtures (${result.nameTexts.join(", ")})`)
@@ -984,7 +1108,7 @@ test("chat frames stay fixed and keep every style's rows inside their content ar
   const chat = page.frameLocator("#studio-preview").locator("#chat");
 
   for (const width of [400, 150] as const) {
-    await setSourceSize(page, width, 300);
+    await setSourceSize(page, width, 2_000);
     for (const fontSize of [14, 24, 48, 72]) {
       for (const lineOrder of ["name-first", "message-first"] as const) {
         for (const style of boxStyleIds) {
@@ -992,12 +1116,13 @@ test("chat frames stay fixed and keep every style's rows inside their content ar
             ...DEFAULTS,
             boxScope: "chat",
             boxStyle: style,
+            boxFigure: "all",
             boxWidth: "full",
             boxStyleFont: true,
             fontSize,
             layout: "stack",
             lineOrder,
-            maxChatHeight: 300,
+            maxChatHeight: 2_000,
             motion: "none",
             nameOnOwnLine: fontSize === 72,
             panelEnabled: false,
@@ -1008,6 +1133,20 @@ test("chat frames stay fixed and keep every style's rows inside their content ar
           await chat.evaluate(() => new Promise<void>((resolve) => {
             requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
           }));
+          await chat.evaluate((root) => {
+            const rows = [...root.querySelectorAll<HTMLElement>(".chat-line:not(.chat-box-frame)")];
+            rows.slice(1).forEach((row) => row.remove());
+            const row = rows[0];
+            row?.classList.add("chat-highlighted");
+            const meta = row?.querySelector<HTMLElement>(".chat-meta");
+            const name = meta?.querySelector<HTMLElement>(".chat-name");
+            const message = row?.querySelector<HTMLElement>(".chat-message");
+            if (meta && name) {
+              name.textContent = "Ada";
+              meta.replaceChildren(name);
+            }
+            if (message) message.textContent = "OK";
+          });
           const geometry = await chat.evaluate((root) => {
             const frame = root.querySelector<HTMLElement>(".chat-box-frame")!;
             const rows = [...root.querySelectorAll<HTMLElement>(".chat-line:not(.chat-box-frame)")];
@@ -1015,6 +1154,20 @@ test("chat frames stay fixed and keep every style's rows inside their content ar
             const frameRect = frame.getBoundingClientRect();
             const frameFontSize = getComputedStyle(frame).fontSize;
             const computed = getComputedStyle(root);
+            const frameSurfaceStyle = getComputedStyle(frame, "::before");
+            const surface = {
+              left: frameRect.left + (Number.parseFloat(frameSurfaceStyle.left) || 0),
+              right: frameRect.right - (Number.parseFloat(frameSurfaceStyle.right) || 0),
+              top: frameRect.top + (Number.parseFloat(frameSurfaceStyle.top) || 0),
+              bottom: frameRect.bottom - (Number.parseFloat(frameSurfaceStyle.bottom) || 0),
+            };
+            const contentInset = Number.parseFloat(frameFontSize) * 0.75;
+            const paintedContent = {
+              left: surface.left + contentInset,
+              right: surface.right - contentInset,
+              top: surface.top + contentInset,
+              bottom: surface.bottom - contentInset,
+            };
             const content = {
               left: rootRect.left + (Number.parseFloat(computed.paddingLeft) || 0),
               right: rootRect.right - (Number.parseFloat(computed.paddingRight) || 0),
@@ -1028,15 +1181,40 @@ test("chat frames stay fixed and keep every style's rows inside their content ar
                 style: row.dataset.boxStyle, plate: row.classList.contains("chat-box-name-plate"),
                 highlighted: row.classList.contains("chat-highlighted") || row.classList.contains("chat-reaction-highlight"),
                 paddingLeft: Number.parseFloat(rowStyle.paddingLeft) || 0,
+                paddingRight: Number.parseFloat(rowStyle.paddingRight) || 0,
+                paddingTop: Number.parseFloat(rowStyle.paddingTop) || 0,
+                paddingBottom: Number.parseFloat(rowStyle.paddingBottom) || 0,
+                marginLeft: Number.parseFloat(rowStyle.marginLeft) || 0,
+                marginRight: Number.parseFloat(rowStyle.marginRight) || 0,
                 background: rowStyle.backgroundColor };
             });
+            const textRects = rows.flatMap((row) => [...row.querySelectorAll<HTMLElement>(".chat-name, .chat-message")]
+              .flatMap((element) => {
+                const range = document.createRange();
+                range.selectNodeContents(element);
+                return [...range.getClientRects()].filter((rect) => rect.width > 0 && rect.height > 0)
+                  .map((rect) => ({ left: rect.left, right: rect.right, top: rect.top, bottom: rect.bottom }));
+              }));
+            const figureRects = [...frame.querySelectorAll<HTMLImageElement>(".chat-box-figure[data-visible='true']")]
+              .map((figure) => {
+                const rect = figure.getBoundingClientRect();
+                return { left: rect.left, right: rect.right, top: rect.top, bottom: rect.bottom,
+                  naturalWidth: figure.naturalWidth, naturalHeight: figure.naturalHeight };
+              });
+            const overlaps = figureRects.flatMap((figure) => textRects.filter((text) =>
+              figure.left < text.right - 0.5 && figure.right > text.left + 0.5 &&
+              figure.top < text.bottom - 0.5 && figure.bottom > text.top + 0.5).map((text) => ({ figure, text })));
             return {
               root: { left: rootRect.left, right: rootRect.right, top: rootRect.top, bottom: rootRect.bottom },
               frame: { left: frameRect.left, right: frameRect.right, top: frameRect.top, bottom: frameRect.bottom },
               frameFontSize,
-              content, rowRects, width: root.ownerDocument.defaultView?.innerWidth,
+              content, surface, paintedContent, rowRects, figureRects, textRects, overlaps,
+              painted: frame.dataset.boxPainted === "true",
+              width: root.ownerDocument.defaultView?.innerWidth,
               rootScrollWidth: root.scrollWidth, rootWidth: root.clientWidth,
               frameStyle: frame.dataset.boxStyle,
+              textClipped: textRects.some((rect) => rect.left < rootRect.left - 0.5 || rect.right > rootRect.right + 0.5 ||
+                rect.top < rootRect.top - 0.5 || rect.bottom > rootRect.bottom + 0.5),
             };
           });
           expect(geometry.frameStyle, `${style} at ${width}px/${fontSize}px frame style`).toBe(style);
@@ -1050,19 +1228,48 @@ test("chat frames stay fixed and keep every style's rows inside their content ar
             expect(geometry.frame, `${style} at ${width}px/${fontSize}px frame fills the chat area`).toEqual(geometry.root);
           }
           expect(geometry.width).toBe(width);
-          expect(geometry.rootScrollWidth, `${style} at ${width}px/${fontSize}px overflow`).toBeLessThanOrEqual(geometry.rootWidth);
+          expect(geometry.rootScrollWidth, `${style} at ${width}px/${fontSize}px has no horizontal overflow`).toBeLessThanOrEqual(geometry.rootWidth);
           expect(geometry.rowRects.length, `${style} at ${width}px/${fontSize}px keeps a sample row`).toBeGreaterThan(0);
           expect(geometry.rowRects.every((row) => row.style === undefined && !row.plate),
             `${style} at ${width}px/${fontSize}px leaves rows unboxed`).toBe(true);
           expect(geometry.rowRects.every((row) => {
-            const inlineBleed = row.highlighted ? row.paddingLeft : 0;
-            return row.left >= Math.max(geometry.root.left, geometry.content.left - inlineBleed) - 1 &&
-              row.right <= Math.min(geometry.root.right, geometry.content.right + inlineBleed) + 1 &&
-              row.top >= geometry.content.top - 1 && row.bottom <= geometry.content.bottom + 1;
+            const inlineBleedLeft = row.highlighted ? row.paddingLeft : 0;
+            const inlineBleedRight = row.highlighted ? row.paddingRight : 0;
+            const blockBleedTop = row.highlighted ? row.paddingTop : 0;
+            const blockBleedBottom = row.highlighted ? row.paddingBottom : 0;
+            const legacyChatScope = !geometry.painted && row.highlighted;
+            return row.left >= (legacyChatScope ? geometry.content.left + row.marginLeft :
+              Math.max(geometry.root.left, geometry.content.left - inlineBleedLeft)) - 1 &&
+              row.right <= (legacyChatScope ? geometry.content.right - row.marginRight :
+                Math.min(geometry.root.right, geometry.content.right + inlineBleedRight)) + 1 &&
+              row.top >= geometry.content.top - blockBleedTop - 1 &&
+              row.bottom <= geometry.content.bottom + blockBleedBottom + 1;
           }),
           `${style} at ${width}px/${fontSize}px keeps rows inside the frame content (${JSON.stringify(geometry)})`).toBe(true);
           expect(geometry.rowRects.every((row) => row.background === "rgba(0, 0, 0, 0)" || row.background === "transparent" || row.background === "rgb(255, 230, 128)"),
             `${style} at ${width}px/${fontSize}px only highlighted rows have a flat fill`).toBe(true);
+          if (BOX_STYLE_REGISTRY[style].painted) {
+            expect(geometry.painted, `${style} at ${width}px/${fontSize}px uses its painted frame`).toBe(true);
+            expect(geometry.textRects.every((rect) => rect.left >= geometry.surface.left - 0.5 &&
+              rect.right <= geometry.surface.right + 0.5 && rect.top >= geometry.surface.top - 0.5 &&
+              rect.bottom <= geometry.surface.bottom + 0.5),
+            `${style} at ${width}px/${fontSize}px keeps name and message text inside the painted surface`).toBe(true);
+            expect(geometry.rowRects.every((row) => row.right <= geometry.paintedContent.right + (row.highlighted ? row.paddingRight : 0) + 0.5 &&
+              row.left >= geometry.paintedContent.left - (row.highlighted ? row.paddingLeft : 0) - 0.5 &&
+              row.top >= geometry.paintedContent.top - (row.highlighted ? row.paddingTop : 0) - 0.5 &&
+              row.bottom <= geometry.paintedContent.bottom + (row.highlighted ? row.paddingBottom : 0) + 0.5),
+            `${style} at ${width}px/${fontSize}px keeps highlighted rows 0.75em inside the frame`).toBe(true);
+          }
+          expect(geometry.figureRects.every((figure) => figure.naturalWidth > 0 &&
+            figure.left >= geometry.root.left - 10 && figure.right <= geometry.root.right + 10 &&
+            figure.top >= geometry.root.top - 10 && figure.bottom <= geometry.root.bottom + 10),
+          `${style} at ${width}px/${fontSize}px keeps its figures inside the overlay clip margin (${JSON.stringify(geometry.figureRects)})`).toBe(true);
+          expect(geometry.figureRects.length, `${style} at ${width}px/${fontSize}px draws exactly its registered chat figures`)
+            .toBe(BOX_STYLE_REGISTRY[style].painted ? BOX_STYLE_REGISTRY[style].figures?.length ?? 0 : 0);
+          expect(geometry.overlaps, `${style} at ${width}px/${fontSize}px keeps frame figures clear of text`).toEqual([]);
+          if (BOX_STYLE_REGISTRY[style].painted) {
+            expect(geometry.textClipped, `${style} at ${width}px/${fontSize}px keeps text inside the frame`).toBe(false);
+          }
         }
       }
     }
@@ -1104,28 +1311,373 @@ test("large box fonts leave at least 60 percent of a 150px box for text", async 
       });
       await expect(chat).toHaveAttribute("data-box-scope", boxScope);
       await expect(chat).toHaveAttribute("data-box-style", boxStyle);
+      if (boxScope === "chat" && boxStyle === "trank") {
+        await chat.locator(".chat-line:not(.chat-box-frame)").first().evaluate((row) => row.classList.add("chat-highlighted"));
+      }
+      await chat.locator(".chat-line:not(.chat-box-frame) .chat-message").first().evaluate((message) => {
+        message.textContent = "W".repeat(240);
+      });
       await chat.evaluate(() => new Promise<void>((resolve) => {
         requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
       }));
-      const geometry = await chat.evaluate((root, scope) => {
+      const geometry = await chat.evaluate((root) => {
         const rootRect = root.getBoundingClientRect();
-        if (scope === "chat") {
-          const style = getComputedStyle(root);
-          const textWidth = rootRect.width - (Number.parseFloat(style.paddingLeft) || 0) - (Number.parseFloat(style.paddingRight) || 0);
-          return { boxWidth: rootRect.width, textWidth };
-        }
-        const row = root.querySelector<HTMLElement>(".chat-line[data-box-style]");
+        const row = root.querySelector<HTMLElement>(".chat-line:not(.chat-box-frame)");
         if (!row) return null;
-        const rect = row.getBoundingClientRect();
-        const style = getComputedStyle(row);
-        const textWidth = rect.width - (Number.parseFloat(style.paddingLeft) || 0) - (Number.parseFloat(style.paddingRight) || 0) -
-          (Number.parseFloat(style.borderLeftWidth) || 0) - (Number.parseFloat(style.borderRightWidth) || 0);
-        return { boxWidth: rect.width, textWidth };
-      }, boxScope);
+        const message = row.querySelector<HTMLElement>(".chat-message");
+        const rowStyle = getComputedStyle(row);
+        const rowRect = row.getBoundingClientRect();
+        const figure = row.querySelector<HTMLImageElement>(".chat-box-figure");
+        return {
+          boxWidth: rootRect.width,
+          textWidth: message?.getBoundingClientRect().width ?? 0,
+          rowWidth: rowRect.width,
+          rowPaddingLeft: rowStyle.paddingLeft,
+          rowPaddingRight: rowStyle.paddingRight,
+          figureSize: rowStyle.getPropertyValue("--paint-figure").trim(),
+          figureWidth: figure?.getBoundingClientRect().width ?? 0,
+        };
+      });
       expect(geometry, `${boxStyle}/${boxScope} renders its box`).not.toBeNull();
       if (!geometry) continue;
       expect(geometry.boxWidth, `${boxStyle}/${boxScope} uses the 150px source`).toBeCloseTo(150, 0);
-      expect(geometry.textWidth, `${boxStyle}/${boxScope} leaves 60 percent for text`).toBeGreaterThanOrEqual(geometry.boxWidth * 0.6);
+      expect(geometry.textWidth, `${boxStyle}/${boxScope} leaves 60 percent for text (${JSON.stringify(geometry)})`)
+        .toBeGreaterThanOrEqual(geometry.boxWidth * 0.6);
     }
   }
+});
+
+test("painted message figures scale, stay clear, and keep row geometry stable", async ({ page }) => {
+  test.setTimeout(300_000);
+  await seedStudioSession(page);
+  await page.route(/\/api\/hype-train(?:\?.*)?$/u, (route) => route.fulfill({ json: { role: "owner", connected: false } }));
+  await page.setViewportSize({ width: 1_440, height: 960 });
+  await page.goto("/studio");
+  await expect(page.locator("#status-visible")).toHaveText("Saved, rev 0");
+  if (await page.locator("#first-run-done").isVisible()) await page.locator("#first-run-done").click();
+  const chat = page.frameLocator("#studio-preview").locator("#chat");
+  await setPreviewScenario(page, "quiet");
+  await expect.poll(() => chat.locator(".chat-line:not(.chat-box-frame)").count()).toBeGreaterThan(0);
+
+  const paintedStyles = BOX_STYLE_IDS.filter((id) => BOX_STYLE_REGISTRY[id].painted);
+  for (const width of [400, 150] as const) {
+    await setSourceSize(page, width, 2_000);
+    for (const fontSize of [14, 18, 24, 48, 72]) {
+      for (const style of paintedStyles) {
+        const theme: typeof DEFAULTS = {
+          ...DEFAULTS,
+          boxScope: "message",
+          boxFigure: "all",
+          boxStyle: style,
+          boxWidth: "full",
+          boxStyleFont: true,
+          fontSize,
+          layout: "stack",
+          lineOrder: "message-first",
+          maxLines: 1,
+          maxChatHeight: 2_000,
+          motion: "none",
+          panelEnabled: false,
+          nameOnOwnLine: false,
+        };
+        await setPreviewTheme(page, theme);
+        await expect(chat).toHaveAttribute("data-box-style", style);
+        await chat.evaluate(() => new Promise<void>((resolve) => {
+          requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
+        }));
+        const geometry = await chat.evaluate((root) => {
+          const row = root.querySelector<HTMLElement>(".chat-line:not(.chat-box-frame)")!;
+          row.querySelector<HTMLElement>(".chat-name")!.textContent = "Ada";
+          row.querySelector<HTMLElement>(".chat-message")!.textContent = "OK";
+          const rootRect = root.getBoundingClientRect();
+          const rowRect = row.getBoundingClientRect();
+          const surfaceStyle = getComputedStyle(row, "::before");
+          const surface = {
+            left: rowRect.left + (Number.parseFloat(surfaceStyle.left) || 0),
+            right: rowRect.right - (Number.parseFloat(surfaceStyle.right) || 0),
+            top: rowRect.top + (Number.parseFloat(surfaceStyle.top) || 0),
+            bottom: rowRect.bottom - (Number.parseFloat(surfaceStyle.bottom) || 0),
+          };
+          const figures = [...row.querySelectorAll<HTMLImageElement>(".chat-box-figure[data-visible='true']")]
+            .map((figure) => {
+              const rect = figure.getBoundingClientRect();
+              return { left: rect.left, right: rect.right, top: rect.top, bottom: rect.bottom,
+                naturalWidth: figure.naturalWidth, naturalHeight: figure.naturalHeight };
+            });
+          const textRects = [...row.querySelectorAll<HTMLElement>(".chat-name, .chat-message")]
+            .flatMap((element) => {
+              const range = document.createRange();
+              range.selectNodeContents(element);
+              return [...range.getClientRects()].filter((rect) => rect.width > 0 && rect.height > 0)
+                .map((rect) => ({ left: rect.left, right: rect.right, top: rect.top, bottom: rect.bottom }));
+            });
+          const overlaps = figures.flatMap((figure) => textRects.filter((text) =>
+            figure.left < text.right - 0.5 && figure.right > text.left + 0.5 &&
+            figure.top < text.bottom - 0.5 && figure.bottom > text.top + 0.5).map((text) => ({ figure, text })));
+          return {
+            root: { left: rootRect.left, right: rootRect.right, top: rootRect.top, bottom: rootRect.bottom },
+            row: { left: rowRect.left, right: rowRect.right, top: rowRect.top, bottom: rowRect.bottom, height: rowRect.height },
+            figures, textRects, overlaps, surface, figureReserve: getComputedStyle(row).paddingTop,
+            textInsideSurface: textRects.every((rect) => rect.left >= surface.left - 0.5 &&
+              rect.right <= surface.right + 0.5 && rect.top >= surface.top - 0.5 && rect.bottom <= surface.bottom + 0.5),
+            textClipped: textRects.some((rect) => rect.left < rootRect.left - 0.5 || rect.right > rootRect.right + 0.5 ||
+              rect.top < rootRect.top - 0.5 || rect.bottom > rootRect.bottom + 0.5),
+            horizontalOverflow: row.scrollWidth > row.clientWidth + 1,
+          };
+        });
+        expect(geometry.figures.length, `${style} at ${width}px/${fontSize}px keeps its figures visible`).toBeGreaterThan(0);
+        expect(geometry.figures.every((figure) => figure.naturalWidth > 0 &&
+          figure.left >= geometry.root.left - 10 && figure.right <= geometry.root.right + 10 &&
+          figure.top >= geometry.root.top - 10 && figure.bottom <= geometry.root.bottom + 10),
+        `${style} at ${width}px/${fontSize}px keeps figures inside the visible overlay (${JSON.stringify(geometry)})`).toBe(true);
+        expect(geometry.overlaps, `${style} at ${width}px/${fontSize}px keeps text clear of figures (${JSON.stringify(geometry)})`).toEqual([]);
+        expect(geometry.textInsideSurface, `${style} at ${width}px/${fontSize}px keeps name and message inside the painted surface (${JSON.stringify(geometry)})`).toBe(true);
+        expect(geometry.textClipped, `${style} at ${width}px/${fontSize}px keeps text in the overlay`).toBe(false);
+        expect(geometry.horizontalOverflow, `${style} at ${width}px/${fontSize}px has no row overflow`).toBe(false);
+        expect(geometry.row.height, `${style} at ${width}px/${fontSize}px reserves the same figure space for this style`).toBeGreaterThan(0);
+        if (width === 400 && fontSize === 18) {
+          expect(geometry.row.height, `${style} at 400px/18px keeps a one-line painted box below 4em`).toBeLessThanOrEqual(72);
+        }
+      }
+    }
+  }
+
+  await setSourceSize(page, 400, 1_000);
+  const newestTheme: typeof DEFAULTS = {
+    ...DEFAULTS, boxScope: "message", boxFigure: "newest", boxStyle: "katze", boxWidth: "full",
+    fontSize: 14, maxLines: 2, maxChatHeight: 2_000, motion: "none", panelEnabled: false,
+  };
+  await setPreviewTheme(page, newestTheme);
+  await setPreviewScenario(page, "quiet");
+  await expect(chat.locator(".chat-line:not(.chat-box-frame)")).toHaveCount(2);
+  await expect(chat.locator('.chat-line-newest .chat-box-figure[data-kind="character"][data-visible="true"]')).toHaveCount(1);
+  const before = await chat.locator(".chat-line:not(.chat-box-frame)").evaluateAll((rows) => rows.map((item) => item.getBoundingClientRect().height));
+  await chat.locator(".chat-line:not(.chat-box-frame)").evaluateAll((rows) => {
+    const newest = rows.findIndex((element) => element.classList.contains("chat-line-newest"));
+    const target = newest === 0 ? rows.length - 1 : 0;
+    rows.forEach((element, index) => {
+      element.classList.toggle("chat-line-newest", index === target);
+      element.querySelector<HTMLElement>('.chat-box-figure[data-kind="character"]')
+        ?.setAttribute("data-visible", String(index === target));
+    });
+  });
+  const after = await chat.locator(".chat-line:not(.chat-box-frame)").evaluateAll((rows) => rows.map((item) => item.getBoundingClientRect().height));
+  expect(after).toEqual(before);
+});
+
+test("painted figures keep a fixed readable size across row heights and scope chat uses the full message width", async ({ page }) => {
+  test.setTimeout(180_000);
+  await seedStudioSession(page);
+  await page.route(/\/api\/hype-train(?:\?.*)?$/u, (route) => route.fulfill({ json: { role: "owner", connected: false } }));
+  await page.setViewportSize({ width: 1_440, height: 960 });
+  await page.goto("/studio");
+  await expect(page.locator("#status-visible")).toHaveText("Saved, rev 0");
+  if (await page.locator("#first-run-done").isVisible()) await page.locator("#first-run-done").click();
+  await setSourceSize(page, 400, 2_000);
+  await setPreviewScenario(page, "quiet");
+  const chat = page.frameLocator("#studio-preview").locator("#chat");
+  await expect.poll(() => chat.locator(".chat-line:not(.chat-box-frame)").count()).toBeGreaterThan(1);
+
+  const paintedStyles = BOX_STYLE_IDS.filter((id) => BOX_STYLE_REGISTRY[id].painted);
+  for (const style of paintedStyles) {
+    await setPreviewTheme(page, {
+      ...DEFAULTS,
+      boxScope: "message",
+      boxFigure: "all",
+      boxStyle: style,
+      boxAccentSource: "name",
+      boxWidth: "full",
+      fontSize: 18,
+      layout: "stack",
+      lineOrder: "name-first",
+      maxLines: 2,
+      maxChatHeight: 2_000,
+      motion: "none",
+      panelEnabled: false,
+      nameOnOwnLine: false,
+    });
+    await expect(chat).toHaveAttribute("data-box-style", style);
+    await chat.evaluate((root) => {
+      const rows = [...root.querySelectorAll<HTMLElement>(".chat-line:not(.chat-box-frame)")].slice(0, 2);
+      rows.forEach((row, index) => {
+        row.querySelector<HTMLElement>(".chat-name")!.textContent = "Ada";
+        row.querySelector<HTMLElement>(".chat-message")!.textContent = index === 0
+          ? "OK"
+          : "A long sample message that wraps across several lines. ".repeat(24);
+        if (index === 0) row.classList.add("chat-highlighted");
+      });
+    });
+    await chat.evaluate(() => new Promise<void>((resolve) => {
+      requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
+    }));
+
+    const geometry = await chat.evaluate((root) => {
+      const rootRect = root.getBoundingClientRect();
+      return [...root.querySelectorAll<HTMLElement>(".chat-line:not(.chat-box-frame)")]
+      .slice(0, 2).map((row) => {
+        const rowRect = row.getBoundingClientRect();
+        const surfaceStyle = getComputedStyle(row, "::before");
+        const surface = {
+          left: rowRect.left + (Number.parseFloat(surfaceStyle.left) || 0),
+          right: rowRect.right - (Number.parseFloat(surfaceStyle.right) || 0),
+          top: rowRect.top + (Number.parseFloat(surfaceStyle.top) || 0),
+          bottom: rowRect.bottom - (Number.parseFloat(surfaceStyle.bottom) || 0),
+        };
+        const figures = [...row.querySelectorAll<HTMLImageElement>(".chat-box-figure[data-visible='true']")].map((figure) => {
+          const rect = figure.getBoundingClientRect();
+          const scale = Math.min(rect.width / figure.naturalWidth, rect.height / figure.naturalHeight);
+          const drawnWidth = figure.naturalWidth * scale;
+          const drawnHeight = figure.naturalHeight * scale;
+          const computed = getComputedStyle(figure);
+          return {
+            anchor: figure.dataset.anchor,
+            width: rect.width,
+            height: rect.height,
+            drawnWidth,
+            drawnHeight,
+            naturalWidth: figure.naturalWidth,
+            naturalHeight: figure.naturalHeight,
+            size: figure.dataset.size,
+            objectFit: computed.objectFit,
+            objectPosition: computed.objectPosition,
+            left: rect.left,
+            right: rect.right,
+            top: rect.top,
+            bottom: rect.bottom,
+          };
+        });
+        const paletteProbe = document.createElement("span");
+        paletteProbe.style.color = getComputedStyle(row).getPropertyValue("--paint-line").trim();
+        row.appendChild(paletteProbe);
+        const paletteLine = getComputedStyle(paletteProbe).color;
+        paletteProbe.remove();
+        const highlightedLine = getComputedStyle(row, "::before").borderTopColor;
+        return {
+          root: { left: rootRect.left, right: rootRect.right, top: rootRect.top, bottom: rootRect.bottom },
+          row: { left: rowRect.left, right: rowRect.right, top: rowRect.top, bottom: rowRect.bottom, height: rowRect.height },
+          surface, figures, paletteLine, highlightedLine,
+        };
+      });
+    });
+    expect(geometry, `${style} at 400px/18px has a one-line and a long row`).toHaveLength(2);
+    const [shortRow, longRow] = geometry as typeof geometry;
+    expect(shortRow!.highlightedLine, `${style} keeps its palette line on highlighted messages`).toBe(shortRow!.paletteLine);
+    expect(longRow!.row.height, `${style} long row is taller than its one-line row`).toBeGreaterThan(shortRow!.row.height + 24);
+    const expectedFigureCount = BOX_STYLE_REGISTRY[style].figures?.length ?? 0;
+    expect(shortRow!.figures, `${style} one-line figure count`).toHaveLength(expectedFigureCount);
+    expect(longRow!.figures, `${style} long-row figure count`).toHaveLength(expectedFigureCount);
+    for (let index = 0; index < expectedFigureCount; index += 1) {
+      const shortFigure = shortRow!.figures[index]!;
+      const longFigure = longRow!.figures[index]!;
+      const shortLongestDimension = Math.max(shortFigure.drawnWidth, shortFigure.drawnHeight);
+      const longLongestDimension = Math.max(longFigure.drawnWidth, longFigure.drawnHeight);
+      if (shortFigure.size !== "root") {
+        expect(shortFigure.width, `${style} figure ${index} keeps its width in a short row`).toBeGreaterThanOrEqual(36);
+        expect(shortFigure.height, `${style} figure ${index} keeps its height in a short row`).toBeGreaterThanOrEqual(36);
+      }
+      if (style === "weihnachten" && shortFigure.anchor === "top-right") {
+        expect(shortFigure.bottom, "Christmas gingerbread stays inside a short message row")
+          .toBeLessThanOrEqual(shortRow!.row.bottom + 0.5);
+      }
+      expect(shortLongestDimension, `${style} figure ${index} paints at least 2em`).toBeGreaterThanOrEqual(36);
+      expect(shortFigure.left, `${style} figure ${index} stays inside the overlay on the left`).toBeGreaterThanOrEqual(shortRow!.root.left - 0.5);
+      expect(shortFigure.top, `${style} figure ${index} stays inside the overlay at the top`).toBeGreaterThanOrEqual(shortRow!.root.top - 0.5);
+      expect(Math.abs(shortFigure.width - longFigure.width), `${style} figure ${index} width is row-height independent`).toBeLessThan(0.5);
+      expect(Math.abs(shortFigure.height - longFigure.height), `${style} figure ${index} height is row-height independent`).toBeLessThan(0.5);
+      expect(Math.abs(shortLongestDimension - longLongestDimension), `${style} figure ${index} painted size is row-height independent`).toBeLessThan(0.5);
+      expect(shortFigure.objectFit, `${style} figure ${index} keeps its aspect ratio`).toBe("contain");
+      const position = shortFigure.objectPosition.split(" ");
+      const positionsByAnchor: Readonly<Record<string, readonly [string, string]>> = {
+        "top-left": ["0%", "0%"],
+        "top-right": ["100%", "100%"],
+        "top-strip-right": ["100%", "0%"],
+        "bottom-left": ["0%", "100%"],
+        "bottom-right": ["100%", "100%"],
+        "bottom-center": ["50%", "100%"],
+        "left-edge": ["0%", "50%"],
+        "right-edge": ["100%", "50%"],
+      };
+      if (shortFigure.anchor) {
+        expect(position, `${style} figure ${index} aligns to its ${shortFigure.anchor} edge`)
+          .toEqual(positionsByAnchor[shortFigure.anchor]);
+      }
+    }
+    expect(shortRow!.figures.every((figure) => figure.left >= shortRow!.root.left - 0.5 && figure.right <= shortRow!.root.right + 0.5 &&
+      figure.top >= shortRow!.root.top - 0.5 && figure.bottom <= shortRow!.root.bottom + 0.5),
+    `${style} artwork stays inside its overlay bounds`).toBe(true);
+    if (["kirschzweig", "bluetengirlande", "weihnachten"].includes(style)) {
+      const corner = shortRow!.figures.find((figure) => figure.anchor === "top-left")!;
+      expect(corner.left, `${style} corner art stays inside the row`).toBeGreaterThanOrEqual(shortRow!.row.left - 0.5);
+      expect(shortRow!.surface.left, `${style} surface leaves room for its left corner art`).toBeGreaterThan(shortRow!.row.left + 1);
+    }
+    if (style === "ostern") {
+      const bunny = shortRow!.figures.find((figure) => figure.anchor === "top-right")!;
+      const eggs = shortRow!.figures.find((figure) => figure.anchor === "bottom-left")!;
+      expect(bunny.right <= eggs.left || eggs.right <= bunny.left || bunny.bottom <= eggs.top || eggs.bottom <= bunny.top,
+        "Easter's bunny and eggs have distinct space").toBe(true);
+    }
+    if (style === "mondbluete") {
+      const rootFigure = shortRow!.figures.find((figure) => figure.size === "root")!;
+      expect(rootFigure.bottom, "Moon blossom root stays inside the row").toBeLessThanOrEqual(shortRow!.row.bottom + 0.5);
+      expect(shortRow!.surface.bottom, "Moon blossom surface leaves room for the root").toBeLessThan(rootFigure.bottom);
+    }
+  }
+
+  await setPreviewTheme(page, {
+    ...DEFAULTS,
+    boxScope: "chat",
+    boxFigure: "all",
+    boxStyle: "ostern",
+    boxWidth: "full",
+    fontSize: 18,
+    layout: "stack",
+    lineOrder: "name-first",
+    maxLines: 2,
+    maxChatHeight: 2_000,
+    motion: "none",
+    panelEnabled: false,
+    nameOnOwnLine: false,
+  });
+  await expect(chat).toHaveAttribute("data-box-scope", "chat");
+  await chat.evaluate((root) => {
+    const row = root.querySelector<HTMLElement>(".chat-line:not(.chat-box-frame)")!;
+    row.querySelector<HTMLElement>(".chat-name")!.textContent = "Ada";
+    row.querySelector<HTMLElement>(".chat-message")!.textContent = "Long words fill the full shared chat content area. ".repeat(20);
+    row.classList.add("chat-highlighted");
+  });
+  await chat.evaluate(() => new Promise<void>((resolve) => {
+    requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
+  }));
+  const scopeChatGeometry = await chat.evaluate((root) => {
+    const row = root.querySelector<HTMLElement>(".chat-line:not(.chat-box-frame)")!;
+    const message = row.querySelector<HTMLElement>(".chat-message")!;
+    const rootRect = root.getBoundingClientRect();
+    const rootStyle = getComputedStyle(root);
+    const rowRect = row.getBoundingClientRect();
+    const rowStyle = getComputedStyle(row);
+    const rootPaddingLeft = Number.parseFloat(rootStyle.paddingLeft) || 0;
+    const rootPaddingRight = Number.parseFloat(rootStyle.paddingRight) || 0;
+    const contentWidth = rootRect.width - rootPaddingLeft - rootPaddingRight;
+    const messageRect = message.getBoundingClientRect();
+    const frameFigure = root.querySelector<HTMLElement>(".chat-box-frame .chat-box-figure[data-anchor='top-right']");
+    const bottomFigure = root.querySelector<HTMLElement>(".chat-box-frame .chat-box-figure[data-anchor='bottom-left']");
+    return {
+      contentWidth,
+      messageWidth: messageRect.width,
+      messageLeft: messageRect.left,
+      rowPaddingLeft: Number.parseFloat(rowStyle.paddingLeft) || 0,
+      paintColumn: row.dataset.paintColumn ?? "",
+      figureAnchor: frameFigure?.dataset.anchor,
+      bottomFigureRight: bottomFigure?.getBoundingClientRect().right,
+      rowRight: rowRect.right,
+      contentRight: rootRect.right - rootPaddingRight,
+    };
+  });
+  expect(scopeChatGeometry.messageWidth, "scope chat text fills the area beside Easter's bottom ornament").toBeGreaterThanOrEqual(scopeChatGeometry.contentWidth * 0.6);
+  expect(scopeChatGeometry.paintColumn, "Easter reserves the bottom-left ornament column despite its top-right character").toBe("left");
+  expect(scopeChatGeometry.messageLeft, "scope chat text starts after Easter's bottom ornament").toBeGreaterThanOrEqual(scopeChatGeometry.bottomFigureRight ?? 0);
+  expect(scopeChatGeometry.rowPaddingLeft, "highlight padding preserves the ornament column").toBeGreaterThan(0);
+  expect(scopeChatGeometry.rowRight, "highlighted rows stay within a small inset of the shared chat content edge")
+    .toBeGreaterThanOrEqual(scopeChatGeometry.contentRight - 6);
+  expect(scopeChatGeometry.figureAnchor, "Easter bunny stays at the top right").toBe("top-right");
 });
