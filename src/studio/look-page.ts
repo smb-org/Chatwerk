@@ -291,6 +291,7 @@ function renderValues(theme: ThemeConfig): void {
   for (const key of getShareableThemeKeys()) {
     if (key.startsWith("reaction") && !featureEnabled("reactions")) continue;
     if (key === "reactionHypeTrain" && !featureEnabled("hypeTrain")) continue;
+    if (key === "boxColors") continue;
     const row = document.createElement("div");
     const label = document.createElement("dt");
     label.textContent = translate(language, fieldTranslationKey(key));

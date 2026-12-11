@@ -10,6 +10,9 @@ import {
   SCHEMA_VERSION,
   THEME_FIELDS,
   THEME_UI_GROUPS,
+  boxEditPatch,
+  boxStyleChangePatch,
+  boxSurfaceOverride,
   estimateTextLegibility,
   isValidColor,
   roleChannelColorField,
@@ -20,6 +23,7 @@ import {
   type ThemeUiGroup,
   type ThemeValues,
 } from "../shared/theme";
+import { BOX_STYLE_REGISTRY } from "../shared/box-styles";
 import { featureEnabled } from "../shared/features";
 import { BUILD_ID } from "../shared/build-id";
 import { currentLanguage, saveLanguage, translate, type Language, type TranslationKey } from "../shared/i18n";
@@ -527,6 +531,7 @@ function renderThemeControls(): void {
         language,
         getTheme: () => theme,
         setThemeField,
+        applyAdventureLook: () => void applyAdventureLook(),
       }));
       controlsRoot.appendChild(panel);
       continue;
@@ -1316,17 +1321,30 @@ function formattedRange(name: ThemeFieldName, value: number, unit: string): stri
 function setThemeField<K extends ThemeFieldName>(name: K, value: ThemeValues[K]): boolean {
   if (name === "reactionHypeTrain" && !isHypeTrainOwnChannel()) return false;
   const patch = { [name]: value } as Partial<ThemeValues>;
+  if (name === "boxStyle") return applyThemePatch(boxStyleChangePatch(theme, value as ThemeValues["boxStyle"]), true);
+  // A style's font only wins while "Use style font" is on, so picking a font switches it off.
+  if (name === "fontFamily" && theme.boxStyleFont && BOX_STYLE_REGISTRY[theme.boxStyle].font !== "inherit") patch.boxStyleFont = false;
+  // Whole-chat boxes draw the panel colors, so keep the panel where the row background was.
+  if (name === "boxScope" && value === "chat" && theme.boxColors === "own" && theme.boxStyle !== "none") {
+    patch.panelBackgroundColor = theme.backgroundColor;
+    patch.panelBackgroundOpacity = theme.backgroundOpacity;
+  }
   if (name === "roleChannels" && value === true) {
     for (const role of ROLE_CHANNEL_IDS) {
       const nameField = roleChannelNameField(role);
       if (!theme[nameField]) patch[nameField] = ROLE_CHANNEL_DEFINITIONS[role].name[language];
     }
   }
-  return applyThemePatch(patch, name === "roleChannels");
+  return applyThemePatch(patch, name === "roleChannels" || name === "boxScope");
 }
 
 function applyThemePatch(patch: Partial<ThemeValues>, syncValues = false): boolean {
   if (activeDeleteInFlight) return false;
+  const edited = boxEditPatch(theme, patch);
+  if (edited !== patch) {
+    patch = edited;
+    syncValues = true;
+  }
   const previousChannels = [...theme.channels];
   try {
     theme = validateTheme({ ...theme, ...patch });
@@ -1542,7 +1560,7 @@ function syncControls(previousChannels: string[]): void {
     const text = document.querySelector<HTMLInputElement>(`input#theme-${name}[type=text]`);
     if (text && typeof value === "string" && document.activeElement !== text) text.value = value;
     const checkbox = document.querySelector<HTMLInputElement>(`input#theme-${name}[type=checkbox]`);
-    if (name === "roleChannels" && checkbox && typeof value === "boolean") checkbox.checked = value;
+    if (checkbox && typeof value === "boolean") checkbox.checked = value;
     document.querySelectorAll<HTMLInputElement>(`input[name="theme-${name}"]`).forEach((radio) => {
       radio.checked = radio.value === String(value);
       radio.tabIndex = radio.checked ? 0 : -1;
@@ -1691,7 +1709,9 @@ function updateWarning(): void {
   if (signedOut) { key = "warningSignedOut"; kind = "error"; }
   else if (updateRequired) key = "warningUpdateRequired";
   else {
-    if (theme.boxStyle === "none" || theme.boxStyle === "custom" || theme.boxStyle === "hologramm") {
+    // The hologram draws its own see-through surface until the user replaces it.
+    if (theme.boxStyle === "hologramm" && theme.boxColors === "own" && !boxSurfaceOverride(theme)) key = "warningUnreadable";
+    else if (theme.boxStyle === "none" || theme.boxStyle === "custom" || theme.boxStyle === "hologramm") {
       try {
         const estimate = estimateTextLegibility(theme.textColor, theme.backgroundColor, theme.backgroundOpacity, LEGIBILITY_MINIMUM_RATIO);
         if (!estimate.meetsOnBoth) key = "warningUnreadable";

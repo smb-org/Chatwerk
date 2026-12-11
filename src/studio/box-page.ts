@@ -12,6 +12,7 @@ import {
   ensureReadableNameColor,
   isValidColor,
   LEGIBILITY_OUTLINE_OPACITY_THRESHOLD,
+  ROLE_CHANNEL_DEFINITIONS,
   themeRowBackground,
   type ThemeConfig,
   type ThemeFieldName,
@@ -24,6 +25,7 @@ export interface BoxSettingsPanelOptions {
   language: Language;
   getTheme: () => ThemeConfig;
   setThemeField: <K extends ThemeFieldName>(name: K, value: ThemeValues[K]) => boolean;
+  applyAdventureLook?: () => void;
 }
 
 const BOX_CATEGORIES: readonly BoxStyleCategory[] = ["clean", "scifi", "fantasy", "retro", "cute", "nature", "season"];
@@ -128,6 +130,7 @@ export function createBoxSettingsPanel(options: BoxSettingsPanelOptions): HTMLEl
     card.addEventListener("click", () => changeThemeField(options, panel, "boxStyle", id));
     card.addEventListener("keydown", (event) => moveRadioSelection(event, card, cards, options, panel));
     cards.appendChild(card);
+    if (id === "custom") cards.appendChild(makeWowCard(document, options));
   }
 
   region.appendChild(cards);
@@ -206,6 +209,8 @@ export function syncBoxSettingsPanel(panel: HTMLElement, language: Language, the
     card.hidden = category !== "all" && style.category !== category;
     updateStyleSample(card.querySelector<HTMLElement>(".box-style-sample"), styleId, theme);
   }
+  const wowCard = panel.querySelector<HTMLElement>("[data-box-wow-card]");
+  if (wowCard) wowCard.hidden = category !== "all" && category !== "fantasy";
   const visibleCards = cards.filter((card) => !card.hidden);
   const active = visibleCards.find((card) => card.getAttribute("aria-checked") === "true") ?? visibleCards[0];
   for (const card of cards) card.tabIndex = card === active ? 0 : -1;
@@ -364,6 +369,30 @@ function makeRangeControl<K extends "boxBorderWidth" | "boxRadius" | "boxPadding
   row.appendChild(input);
   input.dataset.boxKitControl = "true";
   return row;
+}
+
+/** A plain button next to the radio cards: it applies the role-playing chat look instead of picking a style. */
+function makeWowCard(document: Document, options: BoxSettingsPanelOptions): HTMLElement {
+  const label = t(options.language, "boxWowChat");
+  const card = document.createElement("button");
+  card.type = "button";
+  card.className = "box-style-card box-wow-card";
+  card.id = "box-wow-card";
+  card.dataset.boxWowCard = "true";
+  card.setAttribute("aria-label", label);
+  const cardLabel = document.createElement("span");
+  cardLabel.className = "box-style-card-label";
+  cardLabel.textContent = label;
+  const preview = document.createElement("span");
+  preview.className = "box-style-preview";
+  const sample = document.createElement("span");
+  sample.className = "box-wow-sample";
+  sample.textContent = `[${ROLE_CHANNEL_DEFINITIONS.subscriber.name[options.language]}] [pixelfox]: ${t(options.language, "boxStyleSampleMessage")}`;
+  preview.appendChild(sample);
+  card.appendChild(cardLabel);
+  card.appendChild(preview);
+  card.addEventListener("click", () => options.applyAdventureLook?.());
+  return card;
 }
 
 function makeStyleSample(document: Document, id: BoxStyleId, language: Language): HTMLElement {

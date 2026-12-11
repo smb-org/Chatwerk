@@ -1,8 +1,8 @@
 import { mkdirSync } from "node:fs";
 import path from "node:path";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type FrameLocator, type Page } from "@playwright/test";
 import { BOX_STYLE_IDS, BOX_STYLE_REGISTRY, type BoxStyleDefinition, type BoxStyleId } from "../../src/shared/box-styles";
-import { DEFAULTS } from "../../src/shared/theme";
+import { boxStylePreset, DEFAULTS, type ThemeConfig } from "../../src/shared/theme";
 import { fillThemeControl, seedStudioSession, setRange, setThemeChecked, setThemeChoice } from "./studio-session";
 
 const styleIds = BOX_STYLE_IDS;
@@ -1680,4 +1680,274 @@ test("painted figures keep a fixed readable size across row heights and scope ch
   expect(scopeChatGeometry.rowRight, "highlighted rows stay within a small inset of the shared chat content edge")
     .toBeGreaterThanOrEqual(scopeChatGeometry.contentRight - 6);
   expect(scopeChatGeometry.figureAnchor, "Easter bunny stays at the top right").toBe("top-right");
+});
+
+
+async function mountSizedOverlay(page: Page, width: number, height: number): Promise<FrameLocator> {
+  await page.setViewportSize({ width, height });
+  await page.goto("/overlay");
+  await page.evaluate(({ width, height }) => {
+    document.body.replaceChildren();
+    const frame = document.createElement("iframe");
+    frame.id = "sized-overlay";
+    frame.style.cssText = `position:absolute;left:0;top:0;width:${width}px;height:${height}px;border:0`;
+    frame.src = `${location.origin}/overlay#client=studio`;
+    document.body.appendChild(frame);
+  }, { width, height });
+  const chat = page.frameLocator("#sized-overlay");
+  await chat.locator("#chat").waitFor();
+  return chat;
+}
+
+async function showOverlayTheme(page: Page, overlay: FrameLocator, theme: ThemeConfig, scenario = false): Promise<void> {
+  const chat = overlay.locator("#chat");
+  const post = (message: object) => page.evaluate((message) => {
+    document.querySelector<HTMLIFrameElement>("#sized-overlay")?.contentWindow?.postMessage(message, "*");
+  }, message);
+  await expect.poll(async () => {
+    await post({ type: "chatwerk:studio-theme", theme });
+    return chat.evaluate((root, expected) => expected === "none" ? !root.dataset.boxStyle : root.dataset.boxStyle === expected, theme.boxStyle);
+  }).toBe(true);
+  if (scenario) await post({ type: "chatwerk:studio-scenario", scenario: "quiet" });
+  await expect.poll(() => chat.locator(".chat-line:not(.chat-box-frame)").count()).toBeGreaterThan(0);
+  await expect.poll(() => chat.locator(".chat-box-figure").evaluateAll((images) =>
+    images.every((image) => (image as HTMLImageElement).complete))).toBe(true);
+  await overlay.locator("body").evaluate(() => document.fonts.ready);
+  await chat.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
+}
+
+function ownTheme(style: BoxStyleId, extra: Partial<ThemeConfig> = {}): ThemeConfig {
+  return {
+    ...DEFAULTS, boxScope: "chat", boxStyle: style, boxColors: "own", ...boxStylePreset(style),
+    boxFigure: "all", motion: "none", showPaints: false, ...extra,
+  } as ThemeConfig;
+}
+
+test("whole-chat boxes use the full overlay height and keep figures and text apart in every painted style", async ({ page }) => {
+  test.setTimeout(300_000);
+  const painted = BOX_STYLE_IDS.filter((id) => BOX_STYLE_REGISTRY[id].painted);
+  expect(painted).toHaveLength(20);
+  for (const [width, height] of [[694, 300], [400, 700], [300, 200]] as const) {
+    const overlay = await mountSizedOverlay(page, width, height);
+    const chat = overlay.locator("#chat");
+    let first = true;
+    for (const style of painted) {
+      await showOverlayTheme(page, overlay, ownTheme(style), first);
+      first = false;
+      const geometry = await chat.evaluate((root) => {
+        const px = (value: string) => Number.parseFloat(value) || 0;
+        const frame = root.querySelector<HTMLElement>(".chat-box-frame")!;
+        const rect = frame.getBoundingClientRect();
+        const before = getComputedStyle(frame, "::before");
+        const panel = {
+          left: rect.left + px(before.left), right: rect.right - px(before.right),
+          top: rect.top + px(before.top), bottom: rect.bottom - px(before.bottom),
+        };
+        const figures = [...frame.querySelectorAll<HTMLElement>(".chat-box-figure")]
+          .filter((figure) => getComputedStyle(figure).display !== "none")
+          .map((figure) => ({ anchor: figure.dataset.anchor, ...figure.getBoundingClientRect().toJSON() }));
+        const rows = [...root.querySelectorAll<HTMLElement>(".chat-line:not(.chat-box-frame)")];
+        const textBoxes = rows.flatMap((row) => [...row.querySelectorAll<HTMLElement>(".chat-meta, .chat-message")]
+          .map((element) => element.getBoundingClientRect()));
+        const overlaps = figures.flatMap((figure) => textBoxes.filter((box) =>
+          box.width > 0 && box.height > 0 &&
+          Math.min(box.right, figure.right) - Math.max(box.left, figure.left) > 1 &&
+          Math.min(box.bottom, figure.bottom) - Math.max(box.top, figure.top) > 1).map(() => figure.anchor));
+        const visibleRows = rows.filter((row) => {
+          const box = row.getBoundingClientRect();
+          return box.top >= panel.top - 0.5 && box.bottom <= panel.bottom + 0.5 && box.height < root.ownerDocument.defaultView!.innerHeight / 2;
+        });
+        return { panel, figures, overlaps, visibleRows: visibleRows.length, height: innerHeight, width: innerWidth };
+      });
+      const label = `${style} at ${width}x${height}: ${JSON.stringify(geometry)}`;
+      expect(Math.abs(geometry.panel.bottom - height), `panel reaches the bottom (${label})`).toBeLessThanOrEqual(2);
+      expect(geometry.figures.length, `figures shown (${label})`).toBeGreaterThan(0);
+      for (const figure of geometry.figures) {
+        expect(figure.left, `figure inside the panel (${label})`).toBeGreaterThanOrEqual(geometry.panel.left - 1);
+        expect(figure.right, label).toBeLessThanOrEqual(geometry.panel.right + 1);
+        expect(figure.top, label).toBeGreaterThanOrEqual(geometry.panel.top - 1);
+        expect(figure.bottom, label).toBeLessThanOrEqual(geometry.panel.bottom + 1);
+        expect(figure.height, `figure height at most 22 percent (${label})`).toBeLessThanOrEqual(height * 0.22 + 1);
+      }
+      expect(geometry.overlaps, `no text under a figure (${label})`).toEqual([]);
+      if (width === 694) expect(geometry.visibleRows, `three one-line messages (${label})`).toBeGreaterThanOrEqual(3);
+      if (style === "katze" || style === "roboter") {
+        const figure = geometry.figures[0]!;
+        expect(figure.anchor, label).toBe("bottom-right");
+        expect(Math.abs(figure.bottom - geometry.panel.bottom), `paws on the bottom edge (${label})`).toBeLessThanOrEqual(2);
+        expect(Math.abs(figure.right - geometry.panel.right), label).toBeLessThanOrEqual(2);
+      }
+    }
+  }
+});
+
+test("whole-chat boxes draw the panel background, text color and font set in Appearance", async ({ page }) => {
+  test.setTimeout(120_000);
+  const overlay = await mountSizedOverlay(page, 694, 300);
+  const chat = overlay.locator("#chat");
+  const panel = { panelEnabled: true, panelBackgroundColor: "#102a5c", panelBackgroundOpacity: 1 } as const;
+  await showOverlayTheme(page, overlay, ownTheme("katze", panel), true);
+  expect(await chat.evaluate((root) => getComputedStyle(root.querySelector(".chat-box-frame")!, "::before").backgroundColor)).toBe("rgb(16, 42, 92)");
+  expect(await chat.evaluate((root) => ({ background: getComputedStyle(root).backgroundColor, border: getComputedStyle(root).borderTopWidth })))
+    .toEqual({ background: "rgba(0, 0, 0, 0)", border: "0px" });
+
+  await showOverlayTheme(page, overlay, ownTheme("kante", panel));
+  expect(await chat.evaluate((root) => getComputedStyle(root.querySelector(".chat-box-frame")!).backgroundColor)).toBe("rgb(16, 42, 92)");
+  await showOverlayTheme(page, overlay, ownTheme("kante", { ...panel, panelBorderColor: "#ff8800", panelBorderWidth: 4, panelRadius: 16 }));
+  expect(await chat.evaluate((root) => {
+    const frame = getComputedStyle(root.querySelector(".chat-box-frame")!);
+    return [frame.borderTopColor, frame.borderTopWidth, frame.borderTopLeftRadius];
+  })).toEqual(["rgb(255, 136, 0)", "4px", "16px"]);
+
+  await showOverlayTheme(page, overlay, ownTheme("katze", { ...panel, panelEnabled: false }));
+  expect(await chat.evaluate((root) => getComputedStyle(root.querySelector(".chat-box-frame")!, "::before").backgroundImage),
+    "unchanged preset colors keep the painted gradient").toContain("linear-gradient");
+
+  const font = ownTheme("kante", { textColor: "#ffcc00", boxStyleFont: false, fontFamily: "Georgia" });
+  await showOverlayTheme(page, overlay, font);
+  expect(await chat.evaluate((root) => {
+    const message = root.querySelector<HTMLElement>(".chat-line:not(.chat-box-frame):not(.chat-highlighted):not(.chat-reaction-highlight) .chat-message")!;
+    return [getComputedStyle(message).color, getComputedStyle(message).fontFamily];
+  })).toEqual(["rgb(255, 204, 0)", "Georgia, sans-serif"]);
+  await showOverlayTheme(page, overlay, ownTheme("neon", { textColor: "#ffcc00", boxScope: "message" }));
+  expect(await chat.evaluate((root) => getComputedStyle(root.querySelector(".chat-line:not(.chat-highlighted):not(.chat-reaction-highlight) .chat-message")!).color)).toBe("rgb(255, 204, 0)");
+});
+
+test("overridden light and dark surfaces keep message and name text readable", async ({ page }) => {
+  test.setTimeout(180_000);
+  const overlay = await mountSizedOverlay(page, 694, 300);
+  const chat = overlay.locator("#chat");
+  const ratio = (first: string, second: string): number => {
+    const channels = (value: string) => value.match(/[\d.]+/gu)!.slice(0, 3).map(Number);
+    const luminance = (rgb: number[]) => rgb.map((value) => {
+      const unit = value / 255;
+      return unit <= 0.04045 ? unit / 12.92 : ((unit + 0.055) / 1.055) ** 2.4;
+    }).reduce((sum, value, index) => sum + value * [0.2126, 0.7152, 0.0722][index]!, 0);
+    const [high, low] = [luminance(channels(first)), luminance(channels(second))].sort((a, b) => b - a);
+    return (high! + 0.05) / (low! + 0.05);
+  };
+  let first = true;
+  for (const style of ["kante", "katze", "neon"] as const) {
+    for (const [color, text] of [["#ffffff", "#f4f7fa"], ["#000000", "#17181b"]] as const) {
+      for (const boxScope of ["message", "chat"] as const) {
+        const theme = ownTheme(style, {
+          boxScope, backgroundColor: color, panelBackgroundColor: color, panelEnabled: boxScope === "chat", textColor: text,
+        });
+        await showOverlayTheme(page, overlay, theme, first);
+        first = false;
+        const colors = await chat.evaluate((root, scope) => {
+          const row = root.querySelector<HTMLElement>(".chat-line:not(.chat-box-frame):not(.chat-highlighted):not(.chat-reaction-highlight)")!;
+          const surface = scope === "chat"
+            ? getComputedStyle(root.querySelector(".chat-box-frame")!, getComputedStyle(root.querySelector(".chat-box-frame")!).backgroundColor === "rgba(0, 0, 0, 0)" ? "::before" : null).backgroundColor
+            : getComputedStyle(row).backgroundColor === "rgba(0, 0, 0, 0)" ? getComputedStyle(row, "::before").backgroundColor : getComputedStyle(row).backgroundColor;
+          const name = getComputedStyle(row.querySelector(".chat-name")!).color;
+          return { surface, message: getComputedStyle(row.querySelector(".chat-message")!).color, name };
+        }, boxScope);
+        const label = `${style} ${color} ${boxScope}: ${JSON.stringify(colors)}`;
+        if (style !== "neon" || boxScope === "chat") expect(colors.surface, label).toContain(color === "#ffffff" ? "255, 255, 255" : "0, 0, 0");
+        expect(ratio(colors.message, colors.surface), `message text (${label})`).toBeGreaterThanOrEqual(4.5);
+        if (style !== "neon") expect(ratio(colors.name, colors.surface), `name (${label})`).toBeGreaterThanOrEqual(3);
+      }
+    }
+  }
+  await showOverlayTheme(page, overlay, ownTheme("kante", { boxScope: "message", backgroundColor: "#ffffff", backgroundOpacity: 0 }));
+  expect(await chat.evaluate((root) => root.style.getPropertyValue("--t-outline")), "a mostly transparent surface forces the outline").toBe("1px");
+});
+
+test("picking a style writes its colors into Appearance and WoW-Chat applies the role-playing look", async ({ page }) => {
+  test.setTimeout(120_000);
+  await seedStudioSession(page);
+  await page.route(/\/api\/hype-train(?:\?.*)?$/u, (route) => route.fulfill({ json: { role: "owner", connected: false } }));
+  await page.setViewportSize({ width: 1_440, height: 960 });
+  await page.goto("/studio");
+  await expect(page.locator("#status-visible")).toHaveText("Saved, rev 0");
+  if (await page.locator("#first-run-done").isVisible()) await page.locator("#first-run-done").click();
+
+  await page.locator("#settings-tab-boxes").click();
+  await page.locator('[data-box-style-option="katze"]').click();
+  await page.locator("#settings-tab-appearance").click();
+  await expect(page.locator("#theme-textColor-hex")).toHaveValue("#17181B");
+  await expect(page.locator("#theme-backgroundColor-hex")).toHaveValue("#FFF0DD");
+  await page.locator("#settings-tab-boxes").click();
+  await page.locator('[data-box-style-option="none"]').click();
+  await page.locator("#settings-tab-appearance").click();
+  await expect(page.locator("#theme-textColor-hex")).toHaveValue("#FFFFFF");
+  await expect(page.locator("#theme-backgroundColor-hex")).toHaveValue("#000000");
+
+  await page.locator("#settings-tab-boxes").click();
+  const wow = page.locator("#box-wow-card");
+  await expect(wow).toHaveText(/WoW-Chat/u);
+  await expect(wow).toHaveText(/\[Guild\] \[pixelfox\]/u);
+  await expect(wow).not.toHaveAttribute("role", /.+/u);
+  const order = await page.locator(".box-style-cards > button").evaluateAll((cards) => cards.slice(0, 4).map((card) => (card as HTMLElement).dataset.boxStyleOption ?? "wow"));
+  expect(order).toEqual(["none", "custom", "wow", "kante"]);
+  await page.locator("#box-category-filters [data-box-category='fantasy']").click();
+  await expect(wow).toBeVisible();
+  await page.locator("#box-category-filters [data-box-category='scifi']").click();
+  await expect(wow).toBeHidden();
+  await page.locator("#box-category-filters [data-box-category='all']").click();
+
+  await page.locator('[data-box-style-option="custom"]').focus();
+  await page.keyboard.press("ArrowRight");
+  await expect(page.locator('[data-box-style-option="kante"]')).toBeFocused();
+
+  await wow.click();
+  const chat = page.frameLocator("#studio-preview").locator("#chat");
+  await expect(page.locator("#undo-look")).toBeVisible();
+  await expect(chat).toHaveAttribute("data-box-style", "custom");
+  await expect(chat).toHaveAttribute("data-box-scope", "chat");
+  await expect(page.locator("#theme-roleChannels")).toBeChecked();
+});
+
+test("own-mode overrides reach line padding, Terminal text, glows, Neon frames, panel padding and line order", async ({ page }) => {
+  test.setTimeout(120_000);
+  const overlay = await mountSizedOverlay(page, 500, 600);
+  const chat = overlay.locator("#chat");
+  const row = chat.locator(".chat-line:not(.chat-box-frame):not(.chat-highlighted):not(.chat-reaction-highlight)").first();
+  const padTop = () => row.evaluate((node) => Number.parseFloat(getComputedStyle(node).paddingTop));
+
+  // Saved overlays (style mode) do not move; own mode adds the line padding.
+  await showOverlayTheme(page, overlay, { ...ownTheme("katze", { boxScope: "message", linePadding: 16 }), boxColors: "style" }, true);
+  const legacyPad = await padTop();
+  await showOverlayTheme(page, overlay, ownTheme("katze", { boxScope: "message", linePadding: 16 }));
+  expect(await padTop()).toBe(legacyPad + 16);
+
+  // Terminal follows the text colour and the text shadow.
+  await showOverlayTheme(page, overlay, ownTheme("terminal", { boxScope: "message", textColor: "#ffcc00", textShadow: 6 }));
+  const message = row.locator(".chat-message");
+  expect(await message.evaluate((node) => getComputedStyle(node).color)).toBe("rgb(255, 204, 0)");
+  expect(await row.evaluate((node) => getComputedStyle(node).textShadow)).not.toBe("none");
+  await showOverlayTheme(page, overlay, ownTheme("neon", { boxScope: "message", textShadow: 0 }));
+  const flat = await row.locator(".chat-name").evaluate((node) => getComputedStyle(node).textShadow);
+  await showOverlayTheme(page, overlay, ownTheme("neon", { boxScope: "message", textShadow: 8 }));
+  await expect.poll(() => row.locator(".chat-name").evaluate((node) => getComputedStyle(node).textShadow)).not.toBe(flat);
+
+  // Neon whole-chat frame takes the panel border.
+  await showOverlayTheme(page, overlay, ownTheme("neon", { panelEnabled: true, panelBorderColor: "#ff0000", panelBorderWidth: 4, panelRadius: 20 }));
+  const before = await chat.locator(".chat-box-frame").evaluate((frame) => {
+    const style = getComputedStyle(frame, "::before");
+    return [style.borderTopColor, style.borderTopWidth, style.borderTopLeftRadius];
+  });
+  expect(before).toEqual(["rgb(255, 0, 0)", "4px", "20px"]);
+
+  // A custom box keeps the kit's border while the panel is on.
+  await showOverlayTheme(page, overlay, ownTheme("custom", { panelEnabled: true, boxBorderWidth: 3, panelBorderWidth: 0 }));
+  expect(await chat.locator(".chat-box-frame").evaluate((frame) => getComputedStyle(frame).borderTopWidth)).toBe("3px");
+
+  // Panel padding is real panel padding on all four sides.
+  const side = () => chat.evaluate((root) => {
+    const style = getComputedStyle(root);
+    return [style.paddingTop, style.paddingRight, style.paddingBottom, style.paddingLeft].map(Number.parseFloat);
+  });
+  await showOverlayTheme(page, overlay, ownTheme("kuerbis", { panelEnabled: true, panelPadding: 8 }));
+  const base = await side();
+  await showOverlayTheme(page, overlay, ownTheme("kuerbis", { panelEnabled: true, panelPadding: 24 }));
+  expect(await side()).toEqual(base.map((value) => value + 16));
+
+  // Line order reorders the rows already on screen.
+  await showOverlayTheme(page, overlay, ownTheme("katze", { boxScope: "message", lineOrder: "name-first" }));
+  await expect(row).toBeVisible();
+  expect(await row.evaluate((node) => (node.firstElementChild as HTMLElement).className)).toContain("chat-meta");
+  await showOverlayTheme(page, overlay, ownTheme("katze", { boxScope: "message", lineOrder: "message-first" }));
+  await expect.poll(() => row.evaluate((node) => (node.firstElementChild as HTMLElement).className)).toContain("chat-message");
 });

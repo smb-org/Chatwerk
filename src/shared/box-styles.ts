@@ -20,6 +20,8 @@ export interface BoxFigureDecoration {
   kind: BoxFigureKind;
   size: BoxFigureSize;
   rotation?: 180;
+  /** Anchor used instead of `anchor` when the box wraps the whole chat. */
+  chatAnchor?: BoxFigureAnchor;
 }
 
 export interface BoxPaintTheme {
@@ -51,7 +53,7 @@ export const BOX_PAINT_VARIABLES = [
   "--paint-message-inner-bottom", "--paint-message-left", "--paint-message-right",
   "--paint-root-width",
   "--paint-chat-top", "--paint-chat-bottom", "--paint-chat-bottom-padding", "--paint-chat-left",
-  "--paint-chat-right", "--paint-chat-column-left", "--paint-chat-column-right", "--paint-chat-figure-size",
+  "--paint-chat-right", "--paint-chat-column-left", "--paint-chat-column-right", "--paint-chat-figure-size", "--paint-chat-root-size",
 ] as const;
 
 export function boxPaintCssVariables(
@@ -61,6 +63,8 @@ export function boxPaintCssVariables(
   if (!style.painted || !style.paint) return {};
   const figures = figuresEnabled ? style.figures ?? [] : [];
   const top = figures.some(({ anchor }) => anchor.startsWith("top-") || anchor.endsWith("-edge"));
+  const chatAnchors = figures.map((figure) => ({ ...figure, anchor: figure.chatAnchor ?? figure.anchor }));
+  const chatTop = chatAnchors.some(({ anchor }) => anchor.startsWith("top-") || anchor.endsWith("-edge"));
   const bottom = figures.some(({ anchor }) => anchor.startsWith("bottom-"));
   const sideFigures = figures.filter(({ size }) => size !== "root");
   const left = sideFigures.some(({ anchor }) => anchor.endsWith("-left") || anchor === "left-edge");
@@ -73,8 +77,9 @@ export function boxPaintCssVariables(
   const rootWidth = root ? "min(4em, calc(var(--t-chat-width, 100vw) * 0.4))" : "4em";
   const messageLeft = left ? `calc(var(--paint-figure) + ${messageGap})` : "min(0.75em, 5vw)";
   const messageRight = right ? `calc(var(--paint-figure) + ${messageGap})` : "min(0.75em, 5vw)";
-  const bottomLeft = sideFigures.some(({ anchor }) => anchor === "bottom-left");
-  const bottomRight = sideFigures.some(({ anchor }) => anchor === "bottom-right");
+  const chatSideFigures = chatAnchors.filter(({ size }) => size !== "root");
+  const bottomLeft = chatSideFigures.some(({ anchor }) => anchor === "bottom-left");
+  const bottomRight = chatSideFigures.some(({ anchor }) => anchor === "bottom-right");
   const leftCorner = figures.some(({ kind, anchor }) => kind === "ornament" && anchor === "top-left");
   const chatColumn = "max(0px, calc(min(22%, var(--paint-chat-figure-size)) - min(0.4em, 6px)))";
   return {
@@ -90,14 +95,16 @@ export function boxPaintCssVariables(
     "--paint-message-left": messageLeft,
     "--paint-message-right": messageRight,
     "--paint-root-width": rootWidth,
-    "--paint-chat-top": top ? "clamp(72px, 26vw, 170px)" : "calc(1px + 0.75em - 0.4em)",
-    "--paint-chat-bottom": root ? "clamp(18px, 6vw, 32px)" : bottom ? "min(clamp(29px, 9vw, 59px), 9.9vw)" : "1px",
-    "--paint-chat-bottom-padding": root ? "0.9em" : "0.75em",
+    // One variable sizes the top figures and reserves their space, so the two cannot drift apart.
+    "--paint-chat-top": chatTop ? "min(clamp(72px, 26vw, 170px), calc(var(--t-chat-h, 100vh) * 0.22))" : "calc(1px + 0.75em - 0.4em)",
+    "--paint-chat-bottom": "1px",
+    "--paint-chat-bottom-padding": root ? "calc(var(--paint-chat-root-size) + 0.3em)" : "0.75em",
     "--paint-chat-left": leftCorner ? "calc(1px + 0.75em + min(0.28em, 6px))" : "calc(1px + 0.75em)",
     "--paint-chat-right": "calc(1px + 0.75em)",
     "--paint-chat-column-left": bottomLeft ? chatColumn : "0px",
     "--paint-chat-column-right": bottomRight ? chatColumn : "0px",
-    "--paint-chat-figure-size": "min(clamp(64px, 20vw, 130px), 20vw)",
+    "--paint-chat-figure-size": "min(clamp(64px, 20vw, 130px), 20vw, calc(var(--t-chat-h, 100vh) * 0.22))",
+    "--paint-chat-root-size": "min(clamp(36px, 12vw, 64px), calc(var(--t-chat-h, 100vh) * 0.14))",
   };
 }
 
@@ -121,7 +128,7 @@ export const BOX_STYLE_REGISTRY: Readonly<Record<BoxStyleId, BoxStyleDefinition>
   comic: { id: "comic", labelKey: "boxStyleComic", category: "retro", tone: "light", surface: "#fffdf6", namePlate: false, font: "Comic Neue" },
   katze: {
     id: "katze", labelKey: "boxStyleKatze", category: "cute", tone: "light", surface: "#fff0dd", namePlate: true, font: "Baloo 2",
-    painted: true, figures: [{ asset: "/assets/boxes/katze.webp", anchor: "top-right", kind: "character", size: "character" }],
+    painted: true, figures: [{ asset: "/assets/boxes/katze.webp", anchor: "top-right", kind: "character", size: "character", chatAnchor: "bottom-right" }],
     paint: { surface: "linear-gradient(135deg, #fff5e7, #f7e4d0)", line: "#58334d", detail: "#75435f", frame: "soft", accentTarget: "inner" },
   },
   mond: {
@@ -131,7 +138,7 @@ export const BOX_STYLE_REGISTRY: Readonly<Record<BoxStyleId, BoxStyleDefinition>
   },
   roboter: {
     id: "roboter", labelKey: "boxStyleRoboter", category: "scifi", tone: "light", surface: "#eaf5fb", namePlate: true, font: "Oxanium",
-    painted: true, figures: [{ asset: "/assets/boxes/roboter.webp", anchor: "top-right", kind: "character", size: "character" }],
+    painted: true, figures: [{ asset: "/assets/boxes/roboter.webp", anchor: "top-right", kind: "character", size: "character", chatAnchor: "bottom-right" }],
     paint: { surface: "linear-gradient(125deg, #f5fbff, #dcecf5)", line: "#56abc1", detail: "#a9d8e6", frame: "single", accentTarget: "frame", text: "#172b35" },
   },
   planeten: {

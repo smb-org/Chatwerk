@@ -153,7 +153,7 @@ describe("theme schema", () => {
       .filter((field) => ![
         "channels", "hideNumbers", "filterWords", "filterPrefixes", "hideBots", "showSharedChat", "botNames",
         "boxStyle", "boxScope", "boxFigure", "boxAccentColor", "boxAccentSource", "boxWidth", "boxStyleFont", "boxBorderWidth", "boxRadius",
-        "boxCorners", "boxGlow", "boxPadding", "boxNamePlate",
+        "boxCorners", "boxGlow", "boxPadding", "boxNamePlate", "boxColors",
       ].includes(field))
       .map(cssVariableName));
     for (const field of ["channels", "hideNumbers", "filterWords", "filterPrefixes", "hideBots", "showSharedChat", "botNames"] as const) {
