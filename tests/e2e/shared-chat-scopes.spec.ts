@@ -21,6 +21,7 @@ test("alternating Shared Chat source rooms do not churn channel emote provider s
     }
     await route.fulfill({ json: { id: "set", emotes: [] } });
   });
+  await page.route("https://recent-messages.robotty.de/**", (route) => route.fulfill({ json: { messages: [] } }));
   await page.route("https://api.betterttv.net/**", (route) => route.fulfill({ json: {} }));
   await page.route("https://api.frankerfacez.com/**", (route) => route.fulfill({ json: { sets: {} } }));
   await page.routeWebSocket("wss://events.7tv.io/v3", (socket) => {

@@ -34,7 +34,7 @@ test("shows display controls, disables dependent fields, and captures Studio at 
   await expect(page.getByRole("checkbox", { name: "Small caps" })).not.toBeChecked();
   await selectSettingsTabForField(page, "backlog");
   await expect(messages.getByRole("checkbox", { name: "Load recent messages" })).toBeChecked();
-  await expect(messages.locator(".control-hint")).toContainText("Ticker skips recent messages");
+  await expect(messages.getByText("Ticker skips recent messages")).toBeVisible();
   await selectSettingsTabForField(page, "panelEnabled");
   const panel = page.locator('.settings-group[data-group="Panel"]');
   const panelToggle = panel.getByRole("checkbox", { name: "Panel" });
