@@ -6,6 +6,7 @@ import {
   SCHEMA_VERSION,
   THEME_FIELDS,
   THEME_UI_GROUPS,
+  createAdventureLookPatch,
   cssVariableName,
   effectiveOutline,
   estimateTextLegibility,
@@ -32,7 +33,7 @@ describe("theme schema", () => {
   it("ships valid defaults and gives each field ordered UI metadata", () => {
     expect(validateTheme(DEFAULTS)).toEqual(DEFAULTS);
     expect(THEME_UI_GROUPS).toEqual([
-      "Text", "Colors", "Panel", "Layout", "Messages", "Boxes", "Emotes & Effects", "Reactions", "Channels", "Filters", "Advanced",
+      "Text", "Colors", "Panel", "Layout", "Messages", "Role Channels", "Boxes", "Emotes & Effects", "Reactions", "Channels", "Filters", "Advanced",
     ]);
     for (const field of Object.values(THEME_FIELDS)) {
       expect(field.ui.label).toBeTruthy();
@@ -55,6 +56,77 @@ describe("theme schema", () => {
     expect(textFields.sort((left, right) => left.ui.order - right.ui.order).map((field) => field.ui.label)).toEqual([
       "Font", "Text size", "Weight", "Text shadow", "Small caps",
     ]);
+  });
+
+  it("adds shareable role channel settings without changing schema version", () => {
+    expect(SCHEMA_VERSION).toBe(1);
+    expect(DEFAULTS.roleChannels).toBe(false);
+    expect(DEFAULTS).toMatchObject({
+      roleChannelHighlightedName: "", roleChannelHighlightedColor: "#FF80FF",
+      roleChannelBroadcasterName: "", roleChannelBroadcasterColor: "#FF7F00",
+      roleChannelModeratorName: "", roleChannelModeratorColor: "#40C040",
+      roleChannelVipName: "", roleChannelVipColor: "#AAAAFF",
+      roleChannelSubscriberName: "", roleChannelSubscriberColor: "#40FF40",
+      roleChannelEveryoneName: "", roleChannelEveryoneColor: "#FFC0C0",
+    });
+    const customized = validateTheme({
+      ...DEFAULTS,
+      roleChannels: true,
+      roleChannelModeratorName: "Officer",
+      roleChannelModeratorColor: "#33AA55",
+    });
+    expect(customized).toMatchObject({ roleChannels: true, roleChannelModeratorName: "Officer", roleChannelModeratorColor: "#33AA55" });
+    expect(getShareableThemeKeys()).toContain("roleChannels");
+    expect(getShareableThemeKeys()).toContain("roleChannelModeratorName");
+    expect(getShareableThemeKeys()).toContain("roleChannelModeratorColor");
+    expect(validateShareableTheme(customized)).toMatchObject({
+      roleChannels: true, roleChannelModeratorName: "Officer", roleChannelModeratorColor: "#33AA55",
+    });
+  });
+
+  it("validates trimmed role channel names and hex colors", () => {
+    expect(validateTheme({ ...DEFAULTS, roleChannelModeratorName: "A name up to 24 chars" }).roleChannelModeratorName)
+      .toBe("A name up to 24 chars");
+    for (const roleChannelModeratorName of [" Officer", "Officer ", "x".repeat(25), "bad\u0000name", "bad\u0085name"]) {
+      expect(() => validateTheme({ ...DEFAULTS, roleChannelModeratorName })).toThrow();
+    }
+    for (const roleChannelModeratorColor of ["green", "#12345", "#1234567"]) {
+      expect(() => validateTheme({ ...DEFAULTS, roleChannelModeratorColor })).toThrow();
+    }
+  });
+
+  it("validates the localized adventure look patch as a shareable theme", () => {
+    const german = createAdventureLookPatch("de");
+    expect(validateShareableTheme(german)).toMatchObject({
+      roleChannels: true,
+      roleChannelHighlightedName: "Flüstern",
+      roleChannelBroadcasterName: "Schlachtzug",
+      roleChannelModeratorName: "Offizier",
+      roleChannelVipName: "Gruppe",
+      roleChannelSubscriberName: "Gilde",
+      roleChannelEveryoneName: "Allgemein",
+      boxStyle: "custom",
+      boxScope: "chat",
+      backgroundColor: "#000000",
+      backgroundOpacity: 0.85,
+      boxBorderWidth: 2,
+      boxAccentColor: "#B98A2F",
+      boxRadius: 8,
+      boxCorners: "round",
+      boxGlow: false,
+      boxNamePlate: false,
+      boxPadding: 8,
+      fontFamily: "Cinzel",
+      showBadges: true,
+    });
+    expect(validateShareableTheme(createAdventureLookPatch("en"))).toMatchObject({
+      roleChannelHighlightedName: "Whisper",
+      roleChannelBroadcasterName: "Raid",
+      roleChannelModeratorName: "Officer",
+      roleChannelVipName: "Party",
+      roleChannelSubscriberName: "Guild",
+      roleChannelEveryoneName: "General",
+    });
   });
 
   it("accepts lifetimes through 300 seconds without changing the 120-second default", () => {

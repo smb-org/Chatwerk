@@ -1,5 +1,5 @@
 import { DurableObject } from "cloudflare:workers";
-import { DEFAULTS, SCHEMA_VERSION, ThemeValidationError, validateShareableTheme, validateTheme, type ThemeConfig } from "../shared/theme";
+import { DEFAULTS, SCHEMA_VERSION, ThemeValidationError, validateShareableThemePatch, validateTheme, type ThemeConfig } from "../shared/theme";
 import type { HypeTrainSocketMessage } from "./hype-train";
 
 const SOCKET_TAG = "overlay";
@@ -134,7 +134,7 @@ export class OverlayObject extends DurableObject<Env> {
       return result;
     }
     const current = this.readSnapshot();
-    const theme = validateShareableTheme(values);
+    const theme = validateShareableThemePatch(values);
     const snapshotId = crypto.randomUUID();
     const config: OverlayConfig = {
       ...current.config,

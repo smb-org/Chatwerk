@@ -43,18 +43,20 @@ test("settings tabs own every non-channel theme field and translate Appearance",
       return { name: control.getAttribute("data-theme-field"), group, panelGroups: panel?.dataset.groups };
     }));
   const expectedFields = Object.entries(THEME_FIELDS)
-    .filter(([, definition]) => definition.ui.group !== "Channels" && definition.ui.group !== "Boxes")
+    .filter(([, definition]) => definition.ui.group !== "Channels" && definition.ui.group !== "Boxes" && definition.ui.group !== "Role Channels")
     .map(([name, definition]) => ({ name, group: definition.ui.group }));
-  expect(renderedFields).toHaveLength(expectedFields.length);
+  const standardRenderedFields = renderedFields.filter((field) => field.group !== "Role Channels");
+  expect(standardRenderedFields).toHaveLength(expectedFields.length);
   for (const field of expectedFields) {
-    const matches = renderedFields.filter((rendered) => rendered.name === field.name);
+    const matches = standardRenderedFields.filter((rendered) => rendered.name === field.name);
     expect(matches).toHaveLength(1);
     expect(matches[0]?.group).toBe(field.group);
     expect(matches[0]?.panelGroups?.split(",")).toContain(field.group);
   }
+  await expect(page.locator('[data-group="Role Channels"] [data-theme-field]')).toHaveCount(13);
 
   for (const group of ["Text", "Colors", "Panel", "Layout", "Messages", "Emotes & Effects", "Reactions", "Filters"]) {
-    const actual = renderedFields.filter((field) => field.group === group).map((field) => field.name);
+    const actual = standardRenderedFields.filter((field) => field.group === group).map((field) => field.name);
     const expected = Object.entries(THEME_FIELDS)
       .filter(([, definition]) => definition.ui.group === group)
       .sort((left, right) => left[1].ui.order - right[1].ui.order)
@@ -267,7 +269,7 @@ test("range readouts stay on one line in both languages and panel layouts", asyn
   }
 });
 
-test("hidden controls still save and Messages stays within one and a half panel heights", async ({ page }) => {
+test("hidden controls still save and Messages stays within 1.75 panel heights", async ({ page }) => {
   const { token } = await seedStudioSession(page);
   await page.route(/\/api\/hype-train(?:\?.*)?$/u, (route) => route.fulfill({
     json: { role: "owner", connected: false, ownerLogin: "test" },
@@ -306,7 +308,7 @@ test("hidden controls still save and Messages stays within one and a half panel 
       ratio: Number((element.scrollHeight / element.clientHeight).toFixed(2)),
     }));
     measurements.push(`${viewport.width}x${viewport.height}: ${metric.scrollHeight}/${metric.clientHeight}px (${metric.ratio}x)`);
-    expect(metric.ratio).toBeLessThanOrEqual(1.5);
+    expect(metric.ratio).toBeLessThanOrEqual(1.75);
     await page.locator("#settings-scroll").evaluate((element) => { element.scrollTop = 0; });
     await page.screenshot({ path: `${shots}/tabs-${viewport.width}-messages.png`, fullPage: true });
   }

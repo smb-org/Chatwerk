@@ -665,7 +665,7 @@
   content: "";
 }
 
-.chat-line.chat-highlighted[data-box-style="comic"]::before,
+.chat-line.chat-highlighted:not(.chat-role-channels)[data-box-style="comic"]::before,
 .chat-line.chat-reaction-highlight[data-box-style="comic"]::before {
   background: inherit;
 }
@@ -821,13 +821,13 @@
   max-width: 100%;
 }
 
-#chat[data-box-scope="chat"][data-box-style] > .chat-line.chat-highlighted:not(.chat-box-frame),
+#chat[data-box-scope="chat"][data-box-style] > .chat-line.chat-highlighted:not(.chat-role-channels):not(.chat-box-frame),
 #chat[data-box-scope="chat"][data-box-style] > .chat-line.chat-reaction-highlight:not(.chat-box-frame) {
   margin-inline: -0.25em;
   padding: min(0.12em, calc(var(--t-chat-width, 100vw) * 0.04)) min(0.25em, calc(var(--t-chat-width, 100vw) * 0.04));
 }
 
-#chat[data-box-scope="chat"][data-box-style] > .chat-line.chat-highlighted:not(.chat-box-frame),
+#chat[data-box-scope="chat"][data-box-style] > .chat-line.chat-highlighted:not(.chat-role-channels):not(.chat-box-frame),
 #chat[data-box-scope="chat"][data-box-style] > .chat-line.chat-reaction-highlight:not(.chat-box-frame) {
   background-color: var(--t-highlight-background-color);
 }
@@ -970,7 +970,7 @@
 }
 
 /* Highlight paint remains the visible surface above each theme's normal fill. */
-.chat-line.chat-highlighted[data-box-style],
+.chat-line.chat-highlighted:not(.chat-role-channels)[data-box-style],
 .chat-line.chat-reaction-highlight[data-box-style] {
   background-image: none;
   box-shadow: none;
@@ -984,51 +984,104 @@
   box-shadow: none;
 }
 
-.chat-line.chat-highlighted[data-box-style="stick"]::before,
-.chat-line.chat-highlighted[data-box-style="synthwave"]::before,
-.chat-line.chat-highlighted[data-box-style="runenstein"]::before,
-.chat-line.chat-highlighted[data-box-style="runenstein"]::after,
-.chat-line.chat-highlighted[data-box-style="tech"]::before,
-.chat-line.chat-highlighted[data-box-style="hud"]::after,
-.chat-line.chat-highlighted[data-box-style="fenster"] .chat-meta::after {
+.chat-line.chat-highlighted:not(.chat-role-channels)[data-box-style="stick"]::before,
+.chat-line.chat-highlighted:not(.chat-role-channels)[data-box-style="synthwave"]::before,
+.chat-line.chat-highlighted:not(.chat-role-channels)[data-box-style="runenstein"]::before,
+.chat-line.chat-highlighted:not(.chat-role-channels)[data-box-style="runenstein"]::after,
+.chat-line.chat-highlighted:not(.chat-role-channels)[data-box-style="tech"]::before,
+.chat-line.chat-highlighted:not(.chat-role-channels)[data-box-style="hud"]::after,
+.chat-line.chat-highlighted:not(.chat-role-channels)[data-box-style="fenster"] .chat-meta::after {
   display: none;
 }
 
-.chat-line.chat-highlighted[data-box-style="neon"],
+.chat-line.chat-highlighted:not(.chat-role-channels)[data-box-style="neon"],
 .chat-line.chat-reaction-highlight[data-box-style="neon"] {
   background-color: transparent !important;
 }
 
-.chat-line.chat-highlighted[data-box-style="neon"] .chat-name,
+.chat-line.chat-highlighted:not(.chat-role-channels)[data-box-style="neon"] .chat-name,
 .chat-line.chat-reaction-highlight[data-box-style="neon"] .chat-name,
-.chat-line.chat-highlighted[data-box-style="hologramm"] .chat-name,
+.chat-line.chat-highlighted:not(.chat-role-channels)[data-box-style="hologramm"] .chat-name,
 .chat-line.chat-reaction-highlight[data-box-style="hologramm"] .chat-name,
-.chat-line.chat-highlighted[data-box-style="terminal"] .chat-name,
+.chat-line.chat-highlighted:not(.chat-role-channels)[data-box-style="terminal"] .chat-name,
 .chat-line.chat-reaction-highlight[data-box-style="terminal"] .chat-name {
   filter: none;
   text-shadow: none;
 }
 
-.chat-line.chat-highlighted[data-box-style="platine"]::after,
+.chat-line.chat-highlighted:not(.chat-role-channels)[data-box-style="platine"]::after,
 .chat-line.chat-reaction-highlight[data-box-style="platine"]::after,
-.chat-line.chat-highlighted[data-box-style="elfenranke"]::before,
+.chat-line.chat-highlighted:not(.chat-role-channels)[data-box-style="elfenranke"]::before,
 .chat-line.chat-reaction-highlight[data-box-style="elfenranke"]::before {
   background-color: var(--t-highlight-text-color, #17181b);
 }
 
-.chat-line.chat-highlighted[data-box-style="neon"]::before,
+.chat-line.chat-highlighted:not(.chat-role-channels)[data-box-style="neon"]::before,
 .chat-line.chat-reaction-highlight[data-box-style="neon"]::before {
   border-color: var(--t-highlight-text-color, #17181b);
   background: var(--t-highlight-background-color, #ffe680);
   box-shadow: none;
 }
 
-#chat[data-layout="ticker"] .chat-line.chat-highlighted[data-box-style],
+#chat[data-layout="ticker"] .chat-line.chat-highlighted:not(.chat-role-channels)[data-box-style],
 #chat[data-layout="ticker"] .chat-line.chat-reaction-highlight[data-box-style] {
   background-image: none;
 }
 
-#chat[data-layout="ticker"] .chat-line.chat-highlighted[data-box-style="neon"],
+#chat[data-layout="ticker"] .chat-line.chat-highlighted:not(.chat-role-channels)[data-box-style="neon"],
 #chat[data-layout="ticker"] .chat-line.chat-reaction-highlight[data-box-style="neon"] {
   background: var(--t-highlight-background-color, #ffe680) !important;
+}
+
+/* Role channel lines flow as one inline sentence while keeping each box surface. */
+.chat-line.chat-role-channels[data-box-style] {
+  display: block;
+}
+
+.chat-line.chat-role-channels[data-box-style="neon"] {
+  padding: min(0.35em, calc(var(--t-chat-width, 100vw) * 0.15)) min(0.55em, calc(var(--t-chat-width, 100vw) * 0.15));
+}
+
+.chat-line.chat-role-channels[data-box-style] .chat-meta {
+  display: inline;
+  flex: none;
+  gap: 0;
+}
+
+.chat-line.chat-role-channels[data-box-style] .chat-name,
+.chat-line.chat-role-channels[data-box-style] .chat-message,
+.chat-line.chat-role-channels[data-box-style] .chat-role-channel,
+.chat-line.chat-role-channels[data-box-style] .chat-role-name-prefix,
+.chat-line.chat-role-channels[data-box-style] .chat-role-name-suffix {
+  display: inline;
+  flex: none;
+}
+
+.chat-line.chat-role-channels.chat-hide-names[data-box-style] .chat-badges[hidden] {
+  display: none;
+}
+
+#chat[data-layout="stack"] .chat-line.chat-role-channels[data-box-style] {
+  width: 100%;
+}
+
+#chat[data-layout="stack"] .chat-line.chat-role-channels.chat-has-gif[data-box-style] {
+  display: flex;
+  flex-wrap: wrap;
+}
+
+#chat[data-layout="stack"] .chat-line.chat-role-channels.chat-has-gif[data-box-style] .chat-message {
+  flex: 0 0 100%;
+  width: 100%;
+}
+
+.chat-line.chat-role-channels[data-box-style="terminal"] .chat-name::before,
+#chat[data-box-scope="chat"][data-box-style="terminal"] > .chat-line[data-box-chat-style="terminal"].chat-role-channels .chat-name::before {
+  content: none;
+}
+
+.chat-line.chat-role-channels[data-box-style="terminal"] .chat-role-channel::before,
+#chat[data-box-scope="chat"][data-box-style="terminal"] > .chat-line[data-box-chat-style="terminal"].chat-role-channels .chat-role-channel::before {
+  color: var(--t-box-accent-mid, #35c8ff);
+  content: "> ";
 }

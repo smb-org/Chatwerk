@@ -4,11 +4,15 @@ import {
   DEFAULTS,
   FONT_FAMILIES,
   LEGIBILITY_MINIMUM_RATIO,
+  ROLE_CHANNEL_DEFINITIONS,
+  ROLE_CHANNEL_IDS,
   SCHEMA_VERSION,
   THEME_FIELDS,
   THEME_UI_GROUPS,
   estimateTextLegibility,
   isValidColor,
+  roleChannelColorField,
+  roleChannelNameField,
   validateTheme,
   type ThemeConfig,
   type ThemeFieldName,
@@ -529,6 +533,10 @@ function renderThemeControls(): void {
 
     for (const group of THEME_UI_GROUPS) {
       if (!(tab.groups as readonly ThemeUiGroup[]).includes(group)) continue;
+      if (group === "Role Channels") {
+        panel.appendChild(makeRoleChannelsGroup());
+        continue;
+      }
       const fields = Object.entries(THEME_FIELDS).filter(([name, definition]) =>
         definition.ui.group === group && isSettingsFieldEnabled(name))
         .sort((left, right) => left[1].ui.order - right[1].ui.order);
@@ -762,6 +770,12 @@ function makeThemeControl(name: ThemeFieldName, definition: ThemeFieldDefinition
       hint.textContent = translate(language, "backlogStackOnlyHint");
       control.appendChild(hint);
     }
+    if (name === "nameOnOwnLine") {
+      const hint = document.createElement("p");
+      hint.className = "control-hint name-on-own-line-hint";
+      hint.textContent = translate(language, "nameOnOwnLineStackHint");
+      control.appendChild(hint);
+    }
     if (name === "reactionHypeTrain") appendHypeTrainConsent(control);
     return control;
   }
@@ -784,9 +798,13 @@ function makeThemeControl(name: ThemeFieldName, definition: ThemeFieldDefinition
     radio.value = value;
     radio.checked = value === String(theme[name]);
     radio.tabIndex = radio.checked ? 0 : -1;
+    label.classList.toggle("is-selected", radio.checked);
     radio.addEventListener("change", () => {
       if (!radio.checked) return;
-      row.querySelectorAll<HTMLInputElement>("input[type=radio]").forEach((item) => { item.tabIndex = item.checked ? 0 : -1; });
+      row.querySelectorAll<HTMLInputElement>("input[type=radio]").forEach((item) => {
+        item.tabIndex = item.checked ? 0 : -1;
+        item.closest("label")?.classList.toggle("is-selected", item.checked);
+      });
       setThemeField(name, value);
     });
     label.appendChild(radio);
@@ -797,6 +815,127 @@ function makeThemeControl(name: ThemeFieldName, definition: ThemeFieldDefinition
   radios.appendChild(row);
   control.appendChild(radios);
   return control;
+}
+
+function makeRoleChannelsGroup(): HTMLElement {
+  const group = document.createElement("fieldset");
+  group.className = "settings-group role-channels-group";
+  group.dataset.group = "Role Channels";
+  const legend = document.createElement("legend");
+  legend.className = "role-channel-heading";
+  const heading = document.createElement("label");
+  heading.className = "role-channel-toggle toggle-control";
+  heading.dataset.themeField = "roleChannels";
+  const toggle = document.createElement("input");
+  toggle.type = "checkbox";
+  toggle.id = "theme-roleChannels";
+  toggle.checked = theme.roleChannels;
+  toggle.dataset.field = "roleChannels";
+  toggle.setAttribute("aria-label", translate(language, "groupRoleChannels"));
+  toggle.addEventListener("change", () => setThemeField("roleChannels", toggle.checked));
+  heading.appendChild(toggle);
+  heading.appendChild(document.createTextNode(translate(language, "groupRoleChannels")));
+  const adventureLookButton = document.createElement("button");
+  adventureLookButton.id = "apply-adventure-look";
+  adventureLookButton.type = "button";
+  adventureLookButton.className = "small-button role-channel-adventure-button";
+  adventureLookButton.textContent = translate(language, "adventureLookButton");
+  adventureLookButton.addEventListener("click", applyAdventureLook);
+  legend.appendChild(heading);
+  legend.appendChild(adventureLookButton);
+  group.appendChild(legend);
+
+  const rows = document.createElement("div");
+  rows.className = "role-channel-rows";
+  for (const channel of ROLE_CHANNEL_IDS) {
+    const definition = ROLE_CHANNEL_DEFINITIONS[channel];
+    const roleLabel = translate(language, definition.labelKey as TranslationKey);
+    const row = document.createElement("div");
+    row.className = "role-channel-row";
+    row.dataset.roleChannel = channel;
+
+    const label = document.createElement("span");
+    label.className = "role-channel-label";
+    label.textContent = roleLabel;
+    row.appendChild(label);
+
+    const nameField = roleChannelNameField(channel);
+    const nameControl = document.createElement("div");
+    nameControl.className = "role-channel-name-control";
+    nameControl.dataset.themeField = nameField;
+    const nameInput = document.createElement("input");
+    nameInput.type = "text";
+    nameInput.id = `theme-${nameField}`;
+    nameInput.className = "text-control";
+    nameInput.dataset.field = nameField;
+    nameInput.value = theme[nameField];
+    nameInput.placeholder = definition.name[language];
+    nameInput.maxLength = 24;
+    nameInput.setAttribute("aria-label", `${roleLabel} ${translate(language, "roleChannelName")}`);
+    nameInput.addEventListener("input", () => {
+      if (setThemeField(nameField, nameInput.value)) {
+        nameInput.removeAttribute("aria-invalid");
+      } else {
+        nameInput.setAttribute("aria-invalid", "true");
+        errorArea.textContent = translate(language, "roleChannelNameInvalid");
+      }
+    });
+    nameInput.addEventListener("blur", () => {
+      const value = nameInput.value.trim() || definition.name[language];
+      if (setThemeField(nameField, value)) {
+        nameInput.value = value;
+        nameInput.removeAttribute("aria-invalid");
+        errorArea.textContent = "";
+      }
+    });
+    nameControl.appendChild(nameInput);
+    row.appendChild(nameControl);
+
+    const colorField = roleChannelColorField(channel);
+    const colorControl = document.createElement("div");
+    colorControl.className = "role-channel-color-control";
+    colorControl.dataset.themeField = colorField;
+    const colorLine = document.createElement("div");
+    colorLine.className = "color-line";
+    const colorLabel = `${roleLabel} ${translate(language, "roleChannelColor")}`;
+    const picker = document.createElement("input");
+    picker.type = "color";
+    picker.id = `theme-${colorField}-color`;
+    picker.value = theme[colorField].slice(0, 7);
+    picker.setAttribute("aria-label", colorLabel);
+    const hex = document.createElement("input");
+    hex.type = "text";
+    hex.id = `theme-${colorField}-hex`;
+    hex.className = "hex-control";
+    hex.value = theme[colorField].toUpperCase();
+    hex.maxLength = 9;
+    hex.pattern = "#[0-9A-Fa-f]{6}([0-9A-Fa-f]{2})?";
+    hex.setAttribute("aria-label", `${colorLabel} ${translate(language, "colorHex")}`);
+    picker.addEventListener("input", () => {
+      hex.value = picker.value.toUpperCase();
+      hex.removeAttribute("aria-invalid");
+      setThemeField(colorField, picker.value);
+    });
+    hex.addEventListener("input", () => {
+      const value = hex.value.trim();
+      if (!isValidColor(value)) {
+        hex.setAttribute("aria-invalid", "true");
+        errorArea.textContent = translate(language, "invalidColor");
+        return;
+      }
+      hex.removeAttribute("aria-invalid");
+      errorArea.textContent = "";
+      picker.value = value.slice(0, 7);
+      setThemeField(colorField, value.toLowerCase());
+    });
+    colorLine.appendChild(picker);
+    colorLine.appendChild(hex);
+    colorControl.appendChild(colorLine);
+    row.appendChild(colorControl);
+    rows.appendChild(row);
+  }
+  group.appendChild(rows);
+  return group;
 }
 
 function appendHypeTrainConsent(control: HTMLElement): void {
@@ -1146,6 +1285,7 @@ function valueLabel(name: ThemeFieldName, value: string): string {
 
 function groupKey(group: ThemeUiGroup): TranslationKey {
   if (group === "Emotes & Effects") return "groupEmotesEffects";
+  if (group === "Role Channels") return "groupRoleChannels";
   return `group${group}` as TranslationKey;
 }
 
@@ -1165,17 +1305,32 @@ function formattedRange(name: ThemeFieldName, value: number, unit: string): stri
 }
 
 function setThemeField<K extends ThemeFieldName>(name: K, value: ThemeValues[K]): boolean {
-  if (activeDeleteInFlight) return false;
   if (name === "reactionHypeTrain" && !isHypeTrainOwnChannel()) return false;
+  const patch = { [name]: value } as Partial<ThemeValues>;
+  if (name === "roleChannels" && value === true) {
+    for (const role of ROLE_CHANNEL_IDS) {
+      const nameField = roleChannelNameField(role);
+      if (!theme[nameField]) patch[nameField] = ROLE_CHANNEL_DEFINITIONS[role].name[language];
+    }
+  }
+  return applyThemePatch(patch, name === "roleChannels");
+}
+
+function applyThemePatch(patch: Partial<ThemeValues>, syncValues = false): boolean {
+  if (activeDeleteInFlight) return false;
+  const previousChannels = [...theme.channels];
   try {
-    theme = validateTheme({ ...theme, [name]: value });
+    theme = validateTheme({ ...theme, ...patch });
   } catch {
     return false;
   }
-  syncControlAvailability();
-  const boxPanel = controlsRoot.querySelector<HTMLElement>("#settings-tabpanel-boxes .box-settings");
-  if (boxPanel) syncBoxSettingsPanel(boxPanel, language, theme);
-  pendingPatch = { ...pendingPatch, [name]: value };
+  if (syncValues) syncControls(previousChannels);
+  else {
+    syncControlAvailability();
+    const boxPanel = controlsRoot.querySelector<HTMLElement>("#settings-tabpanel-boxes .box-settings");
+    if (boxPanel) syncBoxSettingsPanel(boxPanel, language, theme);
+  }
+  pendingPatch = { ...pendingPatch, ...patch };
   clearUndoOffer();
   lastEditAt = Date.now();
   conflictNotice = false;
@@ -1185,6 +1340,60 @@ function setThemeField<K extends ThemeFieldName>(name: K, value: ThemeValues[K])
   updateWarning();
   scheduleSave(200);
   return true;
+}
+
+async function applyAdventureLook(): Promise<void> {
+  if (activeDeleteInFlight || undoInFlight || !overlay) return;
+  const savedOverlay = overlay;
+  const selectionVersion = overlaySelectionVersion;
+  const wasInert = controlsRoot.inert;
+  const button = controlsRoot.querySelector<HTMLButtonElement>("#apply-adventure-look");
+  if (button) button.disabled = true;
+  controlsRoot.inert = true;
+  try {
+    await flushQueuedThemeChanges();
+    if (overlay?.id !== savedOverlay.id || overlaySelectionVersion !== selectionVersion) return;
+    const response = await fetch(`/api/overlays/${savedOverlay.id}/adventure-look`, {
+      method: "POST",
+      credentials: "same-origin",
+      headers: { "Content-Type": "application/json", "Idempotency-Key": crypto.randomUUID() },
+      body: JSON.stringify({ language }),
+    });
+    if (response.status === 404) {
+      await handleOverlayAccessLost();
+      return;
+    }
+    if (!response.ok) throw new Error(`adventure-look-${response.status}`);
+    const applied = await response.json() as ConfigResponse & { snapshotId: string; undoExpiresAt: number };
+    if (overlay?.id !== savedOverlay.id || overlaySelectionVersion !== selectionVersion) return;
+    revision = applied.revision;
+    const previousChannels = [...theme.channels];
+    theme = validateTheme(applied.config);
+    syncControls(previousChannels);
+    applyPreviewTheme();
+    updateWarning();
+    showUndoOffer(applied.snapshotId, revision, applied.undoExpiresAt, translate(language, "adventureLookName"));
+  } catch {
+    if (overlay?.id === savedOverlay.id && overlaySelectionVersion === selectionVersion) {
+      setStatus("adventureLookApplyFailed", {}, true);
+    }
+  } finally {
+    controlsRoot.inert = wasInert;
+    if (button?.isConnected) button.disabled = false;
+  }
+}
+
+async function flushQueuedThemeChanges(): Promise<void> {
+  if (saveTimer !== undefined) clearTimeout(saveTimer);
+  saveTimer = undefined;
+  while (inFlight) await new Promise<void>((resolve) => setTimeout(resolve, 16));
+  if (retryTimer !== undefined) clearTimeout(retryTimer);
+  retryTimer = undefined;
+  if (Object.keys(pendingPatch).length > 0) {
+    await sendQueuedChanges();
+    while (inFlight) await new Promise<void>((resolve) => setTimeout(resolve, 16));
+  }
+  if (Object.keys(pendingPatch).length > 0) throw new Error("pending-theme-changes");
 }
 
 function scheduleSave(delay: number): void {
@@ -1323,9 +1532,12 @@ function syncControls(previousChannels: string[]): void {
     if (select) select.value = String(value);
     const text = document.querySelector<HTMLInputElement>(`input#theme-${name}[type=text]`);
     if (text && typeof value === "string" && document.activeElement !== text) text.value = value;
+    const checkbox = document.querySelector<HTMLInputElement>(`input#theme-${name}[type=checkbox]`);
+    if (name === "roleChannels" && checkbox && typeof value === "boolean") checkbox.checked = value;
     document.querySelectorAll<HTMLInputElement>(`input[name="theme-${name}"]`).forEach((radio) => {
       radio.checked = radio.value === String(value);
       radio.tabIndex = radio.checked ? 0 : -1;
+      radio.closest("label")?.classList.toggle("is-selected", radio.checked);
     });
     const list = document.querySelector<HTMLTextAreaElement>(`textarea[data-list-field="${name}"]`);
     if (list && Array.isArray(value) && document.activeElement !== list) list.value = value.join("\n");
@@ -1337,13 +1549,23 @@ function syncControls(previousChannels: string[]): void {
   if (boxPanel) syncBoxSettingsPanel(boxPanel, language, theme);
 }
 
+function syncRadioLabels(root: ParentNode): void {
+  root.querySelectorAll<HTMLInputElement>('input[type="radio"]').forEach((input) => {
+    input.closest("label")?.classList.toggle("is-selected", input.checked);
+  });
+}
+
 function syncControlAvailability(): void {
   const disabledFields: Array<[ThemeFieldName, boolean]> = [
     ["lifetime", theme.neverFade && theme.layout !== "ticker"],
     ["neverFade", theme.layout === "ticker"],
     ["maxLines", theme.layout === "ticker"],
     ["maxChatHeight", theme.layout === "ticker"],
-    ["nameOnOwnLine", theme.layout === "ticker"],
+    ["nameOnOwnLine", theme.layout === "ticker" || theme.roleChannels],
+    ...ROLE_CHANNEL_IDS.flatMap((channel) => [
+      [roleChannelNameField(channel), !theme.roleChannels] as [ThemeFieldName, boolean],
+      [roleChannelColorField(channel), !theme.roleChannels] as [ThemeFieldName, boolean],
+    ]),
     ["panelBackgroundColor", !theme.panelEnabled],
     ["panelBackgroundOpacity", !theme.panelEnabled],
     ["panelBorderWidth", !theme.panelEnabled],
@@ -1358,6 +1580,14 @@ function syncControlAvailability(): void {
       (element as HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement).disabled = disabled;
     });
     if (control) control.dataset.disabled = String(disabled);
+  }
+  const nameOnOwnLineHint = controlsRoot.querySelector<HTMLElement>('[data-theme-field="nameOnOwnLine"] .name-on-own-line-hint');
+  if (nameOnOwnLineHint) {
+    nameOnOwnLineHint.textContent = theme.roleChannels
+      ? translate(language, "nameOnOwnLineRoleChannelsHint")
+      : theme.layout === "ticker"
+        ? translate(language, "nameOnOwnLineTickerHint")
+        : translate(language, "nameOnOwnLineStackHint");
   }
   updateHypeTrainAvailability();
 }
@@ -1740,9 +1970,11 @@ function wireStaticControls(): void {
   $("#preview-background-group").addEventListener("change", (event) => {
     const input = event.target;
     if (!(input instanceof HTMLInputElement) || input.name !== "preview-background") return;
+    syncRadioLabels($("#preview-background-group"));
     setBackground(input.value);
     if (input.value === "mine" && !objectUrl) $("#preview-background-file").click();
   });
+  syncRadioLabels($("#preview-background-group"));
   $("#choose-background").addEventListener("click", () => $("#preview-background-file").click());
   $("#preview-background-file").addEventListener("change", (event) => {
     const input = event.currentTarget as HTMLInputElement;
@@ -1751,7 +1983,10 @@ function wireStaticControls(): void {
     if (objectUrl) URL.revokeObjectURL(objectUrl);
     objectUrl = URL.createObjectURL(file);
     const radio = document.querySelector<HTMLInputElement>('input[name="preview-background"][value="mine"]');
-    if (radio) radio.checked = true;
+    if (radio) {
+      radio.checked = true;
+      syncRadioLabels($("#preview-background-group"));
+    }
     setBackground("mine");
   });
   $("#preview-fit").addEventListener("click", () => setScaleMode(false));

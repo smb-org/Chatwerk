@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { JSDOM } from "jsdom";
-import { DEFAULTS, ensureReadableNameColor, estimateTextLegibility, validateTheme } from "../../src/shared/theme";
+import { DEFAULTS, ensureReadableNameColor, estimateTextLegibility, ROLE_CHANNEL_DEFINITIONS, validateTheme } from "../../src/shared/theme";
 import { createChatRenderer } from "../../src/renderer/render";
 import { parseIrcLine } from "../../src/renderer/irc-parse";
 import { createEmoteLookup, type EmoteAsset } from "../../src/renderer/emotes";
@@ -17,6 +17,7 @@ afterEach(() => {
   restoreResizeObserver = undefined;
   root.replaceChildren();
   vi.useRealTimers();
+  vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
 
@@ -2207,6 +2208,50 @@ describe("text renderer", () => {
     renderer.dispose();
   });
 
+  it("keeps reaction role colors readable and restores the dark-box highlight color on live switches", () => {
+    vi.useFakeTimers();
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({ bits: { image: "/effects/bits.svg" } })));
+    const theme = {
+      ...DEFAULTS,
+      roleChannels: true,
+      roleChannelSubscriberColor: "#40ff40",
+      boxStyle: "terminal" as const,
+      boxScope: "message" as const,
+      motion: "none" as const,
+      reactionSoundEnabled: false,
+    };
+    const renderer = createChatRenderer({ root, theme, scheduler: (callback) => { callback(); return 1; } });
+    renderer.handle(parseIrcLine("@id=role-cheer;room-id=10;badges=subscriber/12;bits=250;display-name=Cheerer :cheerer!cheerer@host PRIVMSG #room :Cheer250")!);
+    const line = root.querySelector<HTMLElement>(".chat-line")!;
+    const role = line.querySelector<HTMLElement>(".chat-role-channel")!;
+    const message = line.querySelector<HTMLElement>(".chat-message")!;
+    const expected = dom.window.document.createElement("span");
+    expected.style.color = theme.highlightTextColor;
+    expect(line.classList.contains("chat-reaction-highlight")).toBe(true);
+    expect(role.style.color).toBe(expected.style.color);
+    expect(message.style.color).toBe(expected.style.color);
+
+    renderer.setTheme({ ...theme, roleChannelSubscriberColor: "#333333" });
+    expected.style.color = "#333333";
+    expect(role.style.color).toBe(expected.style.color);
+    expect(message.style.color).toBe(expected.style.color);
+
+    renderer.setTheme({ ...theme, roleChannels: false });
+    expected.style.color = theme.highlightTextColor;
+    expect(line.querySelector(".chat-role-channel")).toBeNull();
+    expect(message.style.color).toBe("");
+    expect(line.style.color).toBe(expected.style.color);
+
+    renderer.setTheme(theme);
+    expected.style.color = theme.highlightTextColor;
+    expect(line.querySelector<HTMLElement>(".chat-role-channel")?.style.color).toBe(expected.style.color);
+    vi.advanceTimersByTime(3_500);
+    expected.style.color = theme.roleChannelSubscriberColor;
+    expect(line.classList.contains("chat-reaction-highlight")).toBe(false);
+    expect(line.querySelector<HTMLElement>(".chat-role-channel")?.style.color).toBe(expected.style.color);
+    renderer.dispose();
+  });
+
   it("keeps a contiguous newest suffix when a middle row cannot fit", () => {
     vi.spyOn(dom.window.HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
       if (this === root) return rect(0, 100, 400);
@@ -2253,6 +2298,218 @@ describe("text renderer", () => {
     }
     expect(root.querySelectorAll(".chat-line")).toHaveLength(1);
     expect(root.textContent).toContain("line 2");
+    renderer.dispose();
+  });
+
+  it.each([
+    ["highlighted messages win over every badge", "badges=broadcaster/1,moderator/1,vip/1,subscriber/12,founder/1;msg-id=highlighted-message", "Whisper"],
+    ["broadcaster wins over moderator, VIP and subscriber", "badges=moderator/1,vip/1,subscriber/12,broadcaster/1", "Raid"],
+    ["lead moderator wins over VIP and subscriber", "badges=vip/1,subscriber/12,lead_moderator/1", "Officer"],
+    ["VIP wins over subscriber", "badges=subscriber/12,vip/1", "Party"],
+    ["founder counts as subscriber", "badges=founder/1", "Guild"],
+    ["unbadged chatters use everyone", "", "General"],
+  ])("routes %s to the first matching role channel", (_description, tags, expectedName) => {
+    const renderer = createChatRenderer({
+      root,
+      theme: {
+        ...DEFAULTS,
+        roleChannels: true,
+        roleChannelHighlightedName: "Whisper",
+        roleChannelBroadcasterName: "Raid",
+        roleChannelModeratorName: "Officer",
+        roleChannelVipName: "Party",
+        roleChannelSubscriberName: "Guild",
+        roleChannelEveryoneName: "General",
+      },
+      scheduler: (callback) => callback(),
+    });
+    renderer.handle(parseIrcLine(`@id=role-line;${tags ? `${tags};` : ""}display-name=Viewer :viewer!viewer@host PRIVMSG #room :message`)!);
+    expect(root.querySelector<HTMLElement>(".chat-role-channel")?.textContent).toBe(`[${expectedName}]`);
+    renderer.dispose();
+  });
+
+  it("colors an ordinary message with its role channel color", () => {
+    const renderer = createChatRenderer({
+      root,
+      theme: { ...DEFAULTS, roleChannels: true, roleChannelEveryoneColor: "#d8a54a" },
+      scheduler: (callback) => callback(),
+    });
+    renderer.handle(parseIrcLine("@id=role-everyone-color;display-name=Viewer :viewer!viewer@host PRIVMSG #room :ordinary message")!);
+
+    const line = root.querySelector<HTMLElement>(".chat-line")!;
+    expect(line.querySelector<HTMLElement>(".chat-message")?.style.color).toBe("rgb(216, 165, 74)");
+    renderer.dispose();
+  });
+
+  it("uses English fallback names regardless of the renderer browser language", () => {
+    vi.stubGlobal("navigator", { language: "de-DE" });
+    vi.stubGlobal("localStorage", { getItem: () => "de" });
+    const renderer = createChatRenderer({
+      root,
+      theme: { ...DEFAULTS, roleChannels: true },
+      scheduler: (callback) => callback(),
+    });
+    renderer.handle(parseIrcLine("@id=role-fallback;badges=moderator/1 :viewer!viewer@host PRIVMSG #room :fallback")!);
+
+    expect(root.querySelector<HTMLElement>(".chat-role-channel")?.textContent)
+      .toBe(`[${ROLE_CHANNEL_DEFINITIONS.moderator.name.en}]`);
+    renderer.dispose();
+  });
+
+  it("routes shared chat roles from the source-badges IRC tag", () => {
+    const renderer = createChatRenderer({
+      root,
+      theme: { ...DEFAULTS, roleChannels: true, roleChannelModeratorName: "Officer", roleChannelVipName: "Party" },
+      scheduler: (callback) => callback(),
+    });
+    renderer.handle(parseIrcLine("@id=shared-role;room-id=10;source-room-id=20;badges=vip/1;source-badges=moderator/1;color=#33cc66;display-name=Visitor :visitor!visitor@host PRIVMSG #room :shared message")!);
+
+    const line = root.querySelector<HTMLElement>(".chat-line")!;
+    expect(line.querySelector(".chat-role-channel")?.textContent).toBe("[Officer]");
+    expect(cssRgbToHex(line.querySelector<HTMLElement>(".chat-name")!.style.color)).toBe("#33cc66");
+    expect(line.querySelector(".chat-source-room")?.textContent).toContain("20");
+    renderer.dispose();
+  });
+
+  it("renders the highlighted channel in pink without a yellow surface and keeps painted names", () => {
+    const paints = createPaintLookup();
+    paints.set("42", {
+      function: "LINEAR_GRADIENT",
+      angle: 90,
+      stops: [{ at: 0, color: "#ff0000" }, { at: 1, color: "#0000ff" }],
+    });
+    const renderer = createChatRenderer({
+      root,
+      theme: { ...DEFAULTS, roleChannels: true, roleChannelHighlightedName: "Whisper", roleChannelHighlightedColor: "#ff80ff" },
+      paints,
+      scheduler: (callback) => callback(),
+    });
+    renderer.handle(parseIrcLine("@id=role-highlight;user-id=42;display-name=Viewer;msg-id=highlighted-message :viewer!viewer@host PRIVMSG #room :highlight")!);
+
+    const line = root.querySelector<HTMLElement>(".chat-line")!;
+    const name = line.querySelector<HTMLElement>(".chat-name")!;
+    expect(line.classList.contains("chat-highlighted")).toBe(true);
+    expect(line.style.getPropertyValue("background-color")).toBe("var(--t-row-background)");
+    expect(line.querySelector<HTMLElement>(".chat-role-channel")?.style.color).toBe("rgb(255, 128, 255)");
+    expect(line.querySelector<HTMLElement>(".chat-message")?.style.color).toBe("rgb(255, 128, 255)");
+    expect(name.classList.contains("chat-name-painted")).toBe(true);
+    expect(name.style.getPropertyValue("background-image")).toContain("linear-gradient");
+    renderer.dispose();
+  });
+
+  it.each(["runenstein", "fenster"] as const)("keeps 7TV paint off role names on the light %s surface", (boxStyle) => {
+    const paints = createPaintLookup();
+    paints.set("42", {
+      function: "LINEAR_GRADIENT",
+      angle: 90,
+      stops: [{ at: 0, color: "#ff0000" }, { at: 1, color: "#0000ff" }],
+    });
+    const renderer = createChatRenderer({
+      root,
+      theme: {
+        ...DEFAULTS,
+        roleChannels: true,
+        roleChannelModeratorColor: "#40c040",
+        showPaints: true,
+        boxStyle,
+      },
+      paints,
+      scheduler: (callback) => callback(),
+    });
+    renderer.handle(parseIrcLine("@id=role-light-box;user-id=42;badges=moderator/1 :viewer!viewer@host PRIVMSG #room :message")!);
+    const line = root.querySelector<HTMLElement>(".chat-line")!;
+    const expected = dom.window.document.createElement("span");
+    expected.style.color = ensureReadableNameColor("#40c040", BOX_STYLE_REGISTRY[boxStyle].surface);
+    expect(line.querySelector<HTMLElement>(".chat-message")?.style.color).toBe(expected.style.color);
+    const name = line.querySelector<HTMLElement>(".chat-name")!;
+    expect(name.classList.contains("chat-name-painted")).toBe(false);
+    expect(name.style.getPropertyValue("background-image")).toBe("");
+    renderer.dispose();
+  });
+
+  it("suppresses a chat-scope window name plate while role channels are on", () => {
+    const renderer = createChatRenderer({
+      root,
+      theme: { ...DEFAULTS, roleChannels: true, boxScope: "chat", boxStyle: "fenster" },
+      scheduler: (callback) => callback(),
+    });
+    renderer.handle(parseIrcLine("@id=role-window-box;badges=moderator/1 :viewer!viewer@host PRIVMSG #room :message")!);
+
+    expect(root.querySelector(".chat-box-frame.chat-box-name-plate")).toBeNull();
+    expect(root.querySelector(".chat-box-frame")?.textContent).not.toContain("Chat");
+    expect(root.querySelector(".chat-line.chat-box-name-plate")).toBeNull();
+    renderer.dispose();
+  });
+
+  it("hides names after a role tag and uses message-first order without a colon", () => {
+    const hiddenRenderer = createChatRenderer({
+      root,
+      theme: { ...DEFAULTS, roleChannels: true, hideNames: true, roleChannelModeratorName: "Officer" },
+      scheduler: (callback) => callback(),
+    });
+    hiddenRenderer.handle(parseIrcLine("@id=role-hidden;badges=moderator/1 :viewer!viewer@host PRIVMSG #room :hidden message")!);
+    const hiddenLine = root.querySelector<HTMLElement>(".chat-line")!;
+    expect(hiddenLine.querySelector(".chat-role-channel")?.textContent).toBe("[Officer]");
+    expect(hiddenLine.querySelector<HTMLElement>(".chat-name")?.classList.contains("chat-sr-only")).toBe(true);
+    expect(hiddenLine.querySelector<HTMLElement>(".chat-badges")?.hidden).toBe(false);
+    expect(hiddenLine.querySelector<HTMLElement>(".chat-badges")?.dataset.roleHidden).toBe("true");
+    expect(hiddenLine.querySelector<HTMLElement>(".chat-role-name-prefix")?.hidden).toBe(true);
+    expect(hiddenLine.querySelector<HTMLElement>(".chat-role-name-suffix")?.textContent).toBe(": ");
+    hiddenRenderer.setTheme({ ...DEFAULTS, hideNames: true });
+    expect(hiddenLine.querySelector<HTMLElement>(".chat-badges")?.hidden).toBe(false);
+    expect(hiddenLine.querySelector<HTMLElement>(".chat-badges")?.dataset.roleHidden).toBeUndefined();
+    hiddenRenderer.dispose();
+
+    root.replaceChildren();
+    const messageFirstRenderer = createChatRenderer({
+      root,
+      theme: {
+        ...DEFAULTS,
+        roleChannels: true,
+        roleChannelModeratorName: "Officer",
+        lineOrder: "message-first",
+        nameOnOwnLine: true,
+      },
+      scheduler: (callback) => callback(),
+    });
+    messageFirstRenderer.handle(parseIrcLine("@id=role-message-first;badges=moderator/1 :viewer!viewer@host PRIVMSG #room :first")!);
+    const line = root.querySelector<HTMLElement>(".chat-line")!;
+    expect([...line.children].map((element) => element.className)).toEqual(["chat-message", "chat-meta"]);
+    expect(line.classList.contains("chat-name-own-line")).toBe(false);
+    expect(line.querySelector(".chat-role-channel")?.textContent).toBe("[Officer]");
+    expect(line.querySelector<HTMLElement>(".chat-role-name-suffix")?.textContent).toBe("]");
+    messageFirstRenderer.dispose();
+  });
+
+  it("re-renders existing lines live and removes all role markup when disabled", () => {
+    const renderer = createChatRenderer({ root, theme: DEFAULTS, scheduler: (callback) => callback() });
+    renderer.handle(parseIrcLine("@id=role-live;badges=moderator/1 :viewer!viewer@host PRIVMSG #room :live")!);
+    const line = root.querySelector<HTMLElement>(".chat-line")!;
+    const offMarkup = line.cloneNode(true);
+    expect(line.querySelector(".chat-role-channel")).toBeNull();
+
+    renderer.setTheme({ ...DEFAULTS, roleChannels: true, roleChannelModeratorName: "Officer" });
+    expect(line.querySelector(".chat-role-channel")?.textContent).toBe("[Officer]");
+    expect(line.classList.contains("chat-role-channels")).toBe(true);
+
+    renderer.setTheme(DEFAULTS);
+    expect(line.isEqualNode(offMarkup)).toBe(true);
+    expect(line.querySelector(".chat-role-channel")).toBeNull();
+    expect(line.querySelector<HTMLElement>(".chat-message")?.style.getPropertyValue("color")).toBe("");
+    renderer.dispose();
+  });
+
+  it("keeps /me text in the chatter name color while tagging the chatter", () => {
+    const renderer = createChatRenderer({
+      root,
+      theme: { ...DEFAULTS, roleChannels: true, roleChannelModeratorName: "Officer" },
+      scheduler: (callback) => callback(),
+    });
+    renderer.handle(parseIrcLine("@id=role-action;badges=moderator/1;message-type=action :viewer!viewer@host PRIVMSG #room :\u0001ACTION waves\u0001")!);
+    const line = root.querySelector<HTMLElement>(".chat-line")!;
+    expect(line.querySelector(".chat-role-channel")?.textContent).toBe("[Officer]");
+    expect(line.querySelector<HTMLElement>(".chat-message")?.style.color).toBe(line.querySelector<HTMLElement>(".chat-name")?.style.color);
+    expect(line.classList.contains("chat-has-gif")).toBe(false);
     renderer.dispose();
   });
 });

@@ -97,7 +97,7 @@ body {
   flex-basis: auto;
 }
 
-.chat-line.chat-highlighted {
+.chat-line.chat-highlighted:not(.chat-role-channels) {
   background-color: var(--t-highlight-background-color, #ffe680);
   color: var(--t-highlight-text-color, #17181b);
 }
@@ -107,9 +107,9 @@ body {
   color: var(--t-highlight-text-color, #17181b) !important;
 }
 
-.chat-line.chat-highlighted:not(.chat-readable-names) .chat-name,
+.chat-line.chat-highlighted:not(.chat-role-channels):not(.chat-readable-names) .chat-name,
 .chat-line.chat-reaction-highlight:not(.chat-readable-names) .chat-name,
-.chat-line.chat-readable-names.chat-highlighted .chat-name-painted,
+.chat-line.chat-readable-names.chat-highlighted:not(.chat-role-channels) .chat-name-painted,
 .chat-line.chat-readable-names.chat-reaction-highlight .chat-name-painted {
   color: var(--t-highlight-text-color, #17181b) !important;
 }
@@ -434,6 +434,88 @@ body {
   min-width: 0;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
+}
+
+.chat-line.chat-role-channels {
+  display: block;
+}
+
+.chat-line.chat-role-channels .chat-meta {
+  display: inline;
+}
+
+.chat-line.chat-role-channels .chat-name:not([hidden]),
+.chat-line.chat-role-channels .chat-role-channel:not([hidden]),
+.chat-line.chat-role-channels .chat-role-name-prefix:not([hidden]),
+.chat-line.chat-role-channels .chat-role-name-suffix:not([hidden]),
+.chat-line.chat-role-channels .chat-message:not([hidden]) {
+  display: inline;
+  flex: none;
+}
+
+.chat-line.chat-role-channels .chat-badges:not(:empty),
+.chat-line.chat-role-channels .chat-role-name-suffix:not([hidden]) {
+  margin-inline-end: 0.25em;
+}
+
+.chat-line.chat-role-channels.chat-hide-names .chat-badges:not(:empty) {
+  margin-inline-end: 0;
+}
+
+.chat-line.chat-role-channels.chat-hide-names .chat-badges[data-role-hidden="true"] > .chat-badge {
+  display: none;
+}
+
+.chat-line.chat-role-channels.chat-hide-names .chat-role-name-suffix:not([hidden]) {
+  margin-inline-end: 0;
+}
+
+.chat-line.chat-role-channels .chat-pronouns:not(:empty),
+.chat-line.chat-role-channels .chat-source-room:not([hidden]),
+.chat-line.chat-role-channels .chat-source-channel:not([hidden]) {
+  margin-inline-end: 0.25em;
+}
+
+.chat-line.chat-role-channels > .chat-message + .chat-meta {
+  margin-inline-start: 0.25em;
+}
+
+#chat[data-line-order="message-first"] .chat-line.chat-role-channels {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+}
+
+#chat[data-line-order="message-first"] .chat-line.chat-role-channels > .chat-message {
+  display: block;
+  order: 0;
+  width: 100%;
+}
+
+#chat[data-line-order="message-first"] .chat-line.chat-role-channels > .chat-meta {
+  display: block;
+  order: 1;
+  margin-inline-start: 0;
+}
+
+#chat[data-layout="stack"] .chat-line.chat-role-channels {
+  width: 100%;
+}
+
+#chat[data-layout="stack"] .chat-line.chat-role-channels.chat-has-gif {
+  display: flex;
+  flex-wrap: wrap;
+}
+
+#chat[data-layout="stack"] .chat-line.chat-role-channels.chat-has-gif .chat-message {
+  flex: 0 0 100%;
+  width: 100%;
+}
+
+#chat[data-line-order="message-first"] .chat-line.chat-role-channels.chat-has-gif {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
 }
 
 @media (min-width: 241px) {
