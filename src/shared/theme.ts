@@ -1,4 +1,4 @@
-import { isBoxStyleId, type BoxStyleId } from "./box-styles";
+import { boxPaintSurfaceStops, isBoxStyleId, type BoxStyleId } from "./box-styles";
 
 export const SCHEMA_VERSION = 1;
 export const LEGIBILITY_MINIMUM_RATIO = 4.5;
@@ -38,6 +38,7 @@ export type MessageLayout = "stack" | "ticker";
 export type BoxAccentSource = "fixed" | "name";
 export type BoxWidth = "fit" | "full";
 export type BoxScope = "message" | "chat";
+export type BoxFigure = "newest" | "all" | "off";
 export type BoxCorners = "round" | "cut";
 export type SharedChatLabel = "text" | "pill" | "avatar" | "avatar-pill" | "hidden";
 export type ChannelLogin = string;
@@ -162,6 +163,8 @@ export const THEME_FIELDS = {
     { group: "Boxes", order: 1, label: "Message box", control: "select" }),
   boxScope: field<BoxScope>("message", (value): value is BoxScope => value === "message" || value === "chat",
     (value) => value, { group: "Boxes", order: 0, label: "Box scope", control: "segmented" }),
+  boxFigure: field<BoxFigure>("newest", (value): value is BoxFigure => value === "newest" || value === "all" || value === "off",
+    (value) => value, { group: "Boxes", order: 1, label: "Figures", control: "segmented" }),
   boxAccentColor: field("#35c8ff", isValidColor, (value) => value,
     { group: "Boxes", order: 2, label: "Box accent", control: "color" }),
   boxAccentSource: field<BoxAccentSource>("fixed", (value): value is BoxAccentSource => value === "fixed" || value === "name",
@@ -384,6 +387,7 @@ export const DEFAULTS: ThemeConfig = {
   panelPadding: 8,
   boxStyle: "none",
   boxScope: "message",
+  boxFigure: "newest",
   boxAccentColor: "#35c8ff",
   boxAccentSource: "fixed",
   boxWidth: "fit",
@@ -519,7 +523,7 @@ const PRIVATE_THEME_FIELDS = new Set<ThemeFieldName>([
 ]);
 
 const BOX_THEME_FIELDS = new Set<ThemeFieldName>([
-  "boxStyle", "boxScope", "boxAccentColor", "boxAccentSource", "boxWidth", "boxStyleFont", "boxBorderWidth",
+  "boxStyle", "boxScope", "boxFigure", "boxAccentColor", "boxAccentSource", "boxWidth", "boxStyleFont", "boxBorderWidth",
   "boxRadius", "boxCorners", "boxGlow", "boxPadding", "boxNamePlate",
 ]);
 
@@ -629,6 +633,11 @@ export function ensureReadableNameColor(color: string, backgroundColor: string):
     ? `${rgb}${Math.round(alpha * 255).toString(16).padStart(2, "0")}`
     : rgb;
   return result;
+}
+
+/** Keep the hue of a color readable on every stop of a painted surface (all stops share one tone). */
+export function ensureReadableOnPaint(color: string, surface: string): string {
+  return boxPaintSurfaceStops(surface).reduce((adjusted, stop) => ensureReadableNameColor(adjusted, stop), color);
 }
 
 export function effectiveOutline(theme: ThemeConfig): { width: number; color: string } {

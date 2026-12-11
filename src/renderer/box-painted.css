@@ -1,0 +1,321 @@
+@font-face {
+  font-family: "Cormorant Garamond";
+  src: url("/fonts/cormorant-garamond-latin.woff2") format("woff2");
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+}
+
+/* Painted rows keep a small, fixed text inset while the art sits in a side column. */
+.chat-line[data-box-painted="true"]:not(#chat):not(.chat-box-frame) {
+  position: relative;
+  display: flex;
+  box-sizing: border-box;
+  flex-wrap: wrap;
+  align-items: center;
+  min-width: 0;
+  border: 0;
+  border-radius: 0;
+  padding-block-start: calc(var(--paint-message-overhang-top, 0em) + var(--paint-message-inner-top, 0.45em));
+  padding-block-end: calc(var(--paint-message-overhang-bottom, 0em) + var(--paint-message-inner-bottom, 0.45em));
+  padding-inline-start: var(--paint-message-left, 0.75em);
+  padding-inline-end: var(--paint-message-right, 0.75em);
+  background-color: transparent;
+  overflow: visible;
+  isolation: isolate;
+}
+
+.chat-line[data-box-painted="true"]:not(#chat):not(.chat-box-frame)::before,
+.chat-line[data-box-painted="true"]:not(#chat):not(.chat-box-frame)::after {
+  position: absolute;
+  z-index: 0;
+  box-sizing: border-box;
+  content: "";
+  pointer-events: none;
+}
+
+.chat-line[data-box-painted="true"]:not(#chat):not(.chat-box-frame)::before {
+  inset: var(--paint-message-overhang-top, 0em) 0 var(--paint-message-overhang-bottom, 0em);
+  border: 1.5px solid var(--paint-line, #7d8c98);
+  border-radius: 0.28em;
+  background: var(--paint-surface, #151b26);
+}
+
+.chat-line[data-box-painted="true"]:not(#chat):not(.chat-box-frame)::after { display: none; }
+
+.chat-line[data-box-painted="true"]:not(#chat):not(.chat-box-frame)[data-paint-frame="double"]::after,
+.chat-line[data-box-painted="true"]:not(#chat):not(.chat-box-frame)[data-paint-frame="single"]::after,
+.chat-line[data-box-painted="true"]:not(#chat):not(.chat-box-frame)[data-paint-frame="soft"]::after,
+.chat-line[data-box-painted="true"]:not(#chat):not(.chat-box-frame)[data-paint-frame="ornate"]::after,
+.chat-line[data-box-painted="true"]:not(#chat):not(.chat-box-frame)[data-paint-frame="dotted"]::after {
+  display: block;
+  inset: calc(var(--paint-message-overhang-top, 0em) + 0.28em) 0.28em
+    calc(var(--paint-message-overhang-bottom, 0em) + 0.28em);
+  border: 1px solid var(--paint-detail, #aab4bf);
+  border-radius: 0.18em;
+}
+
+.chat-line[data-box-painted="true"]:not(#chat):not(.chat-box-frame)[data-paint-frame="soft"]::before,
+.chat-line[data-box-painted="true"]:not(#chat):not(.chat-box-frame)[data-paint-frame="soft"]::after { border-radius: 0.85em; }
+
+.chat-line[data-box-painted="true"]:not(#chat):not(.chat-box-frame)[data-paint-frame="ornate"]::after { border-style: dotted; }
+
+.chat-line[data-box-painted="true"]:not(#chat):not(.chat-box-frame)[data-paint-frame="dotted"]::before,
+.chat-line[data-box-painted="true"]:not(#chat):not(.chat-box-frame)[data-paint-frame="dotted"]::after { border-style: dotted; }
+
+.chat-line[data-box-painted="true"]:not(#chat):not(.chat-box-frame)[data-box-accent-target="frame"]:not([data-box-accent-default="true"])::before {
+  border-color: var(--t-box-accent-mid, var(--paint-line));
+}
+
+.chat-line[data-box-painted="true"]:not(#chat):not(.chat-box-frame)[data-box-accent-target="inner"]:not([data-box-accent-default="true"])::after {
+  border-color: var(--t-box-accent-mid, var(--paint-detail));
+}
+
+.chat-line[data-box-painted="true"]:not(#chat):not(.chat-box-frame)[data-box-accent-target="detail"]:not([data-box-accent-default="true"])::after {
+  box-shadow: inset 0 0 0 1px var(--t-box-accent-mid, var(--paint-detail));
+}
+
+.chat-line[data-box-painted="true"] > :not(.chat-box-figure) { position: relative; z-index: 1; }
+
+/* Role channels read as running text, so the painted flex row must not split meta and message. */
+#chat[data-layout="stack"][data-line-order="name-first"]
+  .chat-line[data-box-painted="true"].chat-role-channels:not(.chat-has-gif):not(.chat-box-frame) { display: block; }
+
+.chat-line[data-box-painted="true"]:not(#chat):not(.chat-box-frame) > .chat-box-figure {
+  position: absolute;
+  z-index: 2;
+  display: block;
+  width: var(--paint-figure, min(2.9em, calc(var(--t-chat-width, 100vw) * 0.2)));
+  height: var(--paint-figure, min(2.9em, calc(var(--t-chat-width, 100vw) * 0.2)));
+  object-fit: contain;
+  pointer-events: none;
+}
+
+.chat-line[data-box-painted="true"]:not(#chat):not(.chat-box-frame) > .chat-box-figure[data-anchor="top-left"] { top: 0; left: 0; }
+.chat-line[data-box-painted="true"]:not(#chat):not(.chat-box-frame) > .chat-box-figure[data-anchor="top-right"],
+.chat-line[data-box-painted="true"]:not(#chat):not(.chat-box-frame) > .chat-box-figure[data-anchor="top-strip-right"] { top: 0; right: 0; }
+.chat-line[data-box-painted="true"]:not(#chat):not(.chat-box-frame) > .chat-box-figure[data-anchor="bottom-left"] { bottom: 0; left: 0; }
+.chat-line[data-box-painted="true"]:not(#chat):not(.chat-box-frame) > .chat-box-figure[data-anchor="bottom-right"] { right: 0; bottom: 0; }
+.chat-line[data-box-painted="true"]:not(#chat):not(.chat-box-frame) > .chat-box-figure[data-anchor="left-edge"] { top: 0; left: 0; transform: none; }
+.chat-line[data-box-painted="true"]:not(#chat):not(.chat-box-frame) > .chat-box-figure[data-anchor="right-edge"] { top: 0; right: 0; transform: none; }
+
+.chat-line[data-box-painted="true"]:not(#chat):not(.chat-box-frame) > .chat-box-figure[data-size="root"] {
+  bottom: 0;
+  left: 0;
+  width: var(--paint-root-width, 4em);
+  height: auto;
+  max-height: 1.5em;
+  object-fit: contain;
+}
+
+.chat-line[data-box-painted="true"]:not(#chat):not(.chat-box-frame) > .chat-box-figure[data-rotation="180"] { transform: rotate(180deg); }
+.chat-line[data-box-painted="true"]:not(#chat):not(.chat-box-frame) > .chat-box-figure[data-visible="false"] { display: none; }
+
+.chat-box-figure[data-anchor="top-left"] { object-position: left top; }
+.chat-box-figure[data-anchor="top-right"] { object-position: right bottom; }
+.chat-box-figure[data-anchor="top-strip-right"] { object-position: right top; }
+.chat-box-figure[data-anchor="bottom-left"] { object-position: left bottom; }
+.chat-box-figure[data-anchor="bottom-right"] { object-position: right bottom; }
+.chat-box-figure[data-anchor="bottom-center"] { object-position: center bottom; }
+.chat-box-figure[data-anchor="left-edge"] { object-position: left center; }
+.chat-box-figure[data-anchor="right-edge"] { object-position: right center; }
+
+.chat-line[data-box-painted="true"]:not(#chat):not(.chat-box-frame)[data-box-style="kirschzweig"]::before,
+.chat-line[data-box-painted="true"]:not(#chat):not(.chat-box-frame)[data-box-style="kirschzweig"]::after,
+.chat-box-frame[data-box-style="kirschzweig"]::before,
+.chat-box-frame[data-box-style="kirschzweig"]::after,
+.chat-line[data-box-painted="true"]:not(#chat):not(.chat-box-frame)[data-box-style="bluetengirlande"]::before,
+.chat-line[data-box-painted="true"]:not(#chat):not(.chat-box-frame)[data-box-style="bluetengirlande"]::after,
+.chat-box-frame[data-box-style="bluetengirlande"]::before,
+.chat-box-frame[data-box-style="bluetengirlande"]::after,
+.chat-line[data-box-painted="true"]:not(#chat):not(.chat-box-frame)[data-box-style="weihnachten"]::before,
+.chat-line[data-box-painted="true"]:not(#chat):not(.chat-box-frame)[data-box-style="weihnachten"]::after,
+.chat-box-frame[data-box-style="weihnachten"]::before,
+.chat-box-frame[data-box-style="weihnachten"]::after {
+  left: min(0.28em, 6px);
+}
+
+.chat-line[data-box-painted="true"]:not(#chat):not(.chat-box-frame)[data-box-style="mondbluete"]::before,
+.chat-line[data-box-painted="true"]:not(#chat):not(.chat-box-frame)[data-box-style="mondbluete"]::after {
+  bottom: 0.4em;
+}
+
+.chat-line[data-box-painted="true"][data-box-style="weihnachten"]:not(#chat):not(.chat-box-frame) {
+  min-height: var(--paint-figure);
+}
+
+.chat-line[data-box-painted="true"]:not(#chat):not(.chat-box-frame)[data-box-accent-target="frame"]:not([data-box-accent-default="true"]).chat-highlighted:not(.chat-role-channels)::before,
+.chat-line[data-box-painted="true"]:not(#chat):not(.chat-box-frame)[data-box-accent-target="frame"]:not([data-box-accent-default="true"]).chat-reaction-highlight:not(.chat-role-channels)::before {
+  border-color: var(--paint-line);
+}
+
+/* One shared chat frame, with message rows kept three quarters of an em inside its border. */
+#chat[data-box-scope="chat"][data-box-painted="true"][data-layout="stack"] {
+  padding: calc(var(--paint-chat-top, calc(1px + 0.75em - 0.4em)) + 0.4em)
+    var(--paint-chat-right, calc(1px + 0.75em))
+    calc(var(--paint-chat-bottom, 1px) + var(--paint-chat-bottom-padding, 0.75em))
+    var(--paint-chat-left, calc(1px + 0.75em));
+}
+
+#chat[data-box-scope="chat"][data-box-painted="true"][data-layout="stack"] > .chat-line:not(.chat-box-frame) { flex-wrap: wrap; }
+#chat[data-box-scope="chat"][data-box-painted="true"][data-layout="stack"] > .chat-line.chat-name-own-line { flex-wrap: nowrap; }
+
+#chat[data-box-scope="chat"][data-box-painted="true"][data-layout="stack"] > .chat-line[data-paint-column~="left"] {
+  padding-inline-start: var(--paint-chat-column-left, 0px);
+}
+
+#chat[data-box-scope="chat"][data-box-painted="true"][data-layout="stack"] > .chat-line[data-paint-column~="right"] {
+  padding-inline-end: var(--paint-chat-column-right, 0px);
+}
+
+#chat[data-box-scope="chat"][data-box-painted="true"][data-layout="stack"] > .chat-line.chat-highlighted:not(.chat-role-channels):not(.chat-box-frame),
+#chat[data-box-scope="chat"][data-box-painted="true"][data-layout="stack"] > .chat-line.chat-reaction-highlight:not(.chat-box-frame) {
+  margin-inline: max(-0.25em, calc(0px - min(var(--t-box-padding, 8px), min(0.25em, calc(var(--t-chat-width, 100vw) * 0.04)))));
+  padding-block: min(0.12em, calc(var(--t-chat-width, 100vw) * 0.04));
+  padding-inline-start: max(var(--paint-chat-column-left, 0px), min(var(--t-box-padding, 8px), min(0.25em, calc(var(--t-chat-width, 100vw) * 0.04))));
+  padding-inline-end: max(var(--paint-chat-column-right, 0px), min(var(--t-box-padding, 8px), min(0.25em, calc(var(--t-chat-width, 100vw) * 0.04))));
+}
+
+#chat[data-box-scope="chat"][data-layout="stack"] > .chat-box-frame[data-box-painted="true"] {
+  overflow: visible;
+  border: 0;
+  border-radius: 0;
+  padding: 0;
+  background: transparent;
+}
+
+#chat[data-box-scope="chat"][data-layout="stack"] > .chat-box-frame[data-box-painted="true"]::before,
+#chat[data-box-scope="chat"][data-layout="stack"] > .chat-box-frame[data-box-painted="true"]::after {
+  position: absolute;
+  z-index: 0;
+  box-sizing: border-box;
+  content: "";
+  pointer-events: none;
+}
+
+#chat[data-box-scope="chat"][data-layout="stack"] > .chat-box-frame[data-box-painted="true"]::before {
+  inset: 1px 1px var(--paint-chat-bottom, 1px);
+  border: 1.5px solid var(--paint-line, #7d8c98);
+  border-radius: 0.35em;
+  background: var(--paint-surface, #151b26);
+}
+
+#chat[data-box-scope="chat"][data-layout="stack"] > .chat-box-frame[data-box-painted="true"]::after { display: none; }
+
+#chat[data-box-scope="chat"][data-layout="stack"] > .chat-box-frame[data-box-painted="true"][data-paint-frame="double"]::after,
+#chat[data-box-scope="chat"][data-layout="stack"] > .chat-box-frame[data-box-painted="true"][data-paint-frame="single"]::after,
+#chat[data-box-scope="chat"][data-layout="stack"] > .chat-box-frame[data-box-painted="true"][data-paint-frame="soft"]::after,
+#chat[data-box-scope="chat"][data-layout="stack"] > .chat-box-frame[data-box-painted="true"][data-paint-frame="ornate"]::after,
+#chat[data-box-scope="chat"][data-layout="stack"] > .chat-box-frame[data-box-painted="true"][data-paint-frame="dotted"]::after {
+  display: block;
+  inset: 0.28em 0.28em calc(var(--paint-chat-bottom, 1px) + 0.28em);
+  border: 1px solid var(--paint-detail, #aab4bf);
+  border-radius: 0.18em;
+}
+
+#chat[data-box-scope="chat"][data-layout="stack"] > .chat-box-frame[data-box-painted="true"][data-paint-frame="soft"]::before,
+#chat[data-box-scope="chat"][data-layout="stack"] > .chat-box-frame[data-box-painted="true"][data-paint-frame="soft"]::after { border-radius: 0.9em; }
+
+#chat[data-box-scope="chat"][data-layout="stack"] > .chat-box-frame[data-box-painted="true"][data-paint-frame="ornate"]::after { border-style: dotted; }
+
+#chat[data-box-scope="chat"][data-layout="stack"] > .chat-box-frame[data-box-painted="true"][data-paint-frame="dotted"]::before,
+#chat[data-box-scope="chat"][data-layout="stack"] > .chat-box-frame[data-box-painted="true"][data-paint-frame="dotted"]::after { border-style: dotted; }
+
+#chat[data-box-scope="chat"][data-layout="stack"] > .chat-box-frame[data-box-style="kirschzweig"]::before,
+#chat[data-box-scope="chat"][data-layout="stack"] > .chat-box-frame[data-box-style="kirschzweig"]::after,
+#chat[data-box-scope="chat"][data-layout="stack"] > .chat-box-frame[data-box-style="bluetengirlande"]::before,
+#chat[data-box-scope="chat"][data-layout="stack"] > .chat-box-frame[data-box-style="bluetengirlande"]::after,
+#chat[data-box-scope="chat"][data-layout="stack"] > .chat-box-frame[data-box-style="weihnachten"]::before,
+#chat[data-box-scope="chat"][data-layout="stack"] > .chat-box-frame[data-box-style="weihnachten"]::after {
+  left: min(0.28em, 6px);
+}
+
+#chat[data-box-scope="chat"][data-layout="stack"] > .chat-box-frame[data-box-painted="true"][data-box-accent-target="frame"]:not([data-box-accent-default="true"])::before {
+  border-color: var(--t-box-accent-mid, var(--paint-line));
+}
+
+#chat[data-box-scope="chat"][data-layout="stack"] > .chat-box-frame[data-box-painted="true"][data-box-accent-target="inner"]:not([data-box-accent-default="true"])::after {
+  border-color: var(--t-box-accent-mid, var(--paint-detail));
+}
+
+#chat[data-box-scope="chat"][data-layout="stack"] > .chat-box-frame[data-box-painted="true"][data-box-accent-target="detail"]:not([data-box-accent-default="true"])::after {
+  box-shadow: inset 0 0 0 1px var(--t-box-accent-mid, var(--paint-detail));
+}
+
+.chat-box-frame[data-box-painted="true"] > .chat-box-figure {
+  position: absolute;
+  z-index: 2;
+  width: clamp(72px, 26vw, 170px);
+  height: clamp(72px, 26vw, 170px);
+  object-fit: contain;
+}
+
+.chat-box-frame[data-box-painted="true"] > .chat-box-figure[data-anchor="top-left"] { top: 0; left: 0; }
+.chat-box-frame[data-box-painted="true"] > .chat-box-figure[data-anchor="top-right"],
+.chat-box-frame[data-box-painted="true"] > .chat-box-figure[data-anchor="top-strip-right"] { top: 0; right: 0; }
+.chat-box-frame[data-box-painted="true"] > .chat-box-figure[data-anchor="left-edge"] { top: 0; left: 0; transform: none; }
+.chat-box-frame[data-box-painted="true"] > .chat-box-figure[data-anchor="right-edge"] { top: 0; right: 0; transform: none; }
+
+.chat-box-frame[data-box-painted="true"] > .chat-box-figure[data-anchor="bottom-left"],
+.chat-box-frame[data-box-painted="true"] > .chat-box-figure[data-anchor="bottom-right"] {
+  width: var(--paint-chat-figure-size, min(clamp(64px, 20vw, 130px), 20vw));
+  height: var(--paint-chat-figure-size, min(clamp(64px, 20vw, 130px), 20vw));
+  bottom: 0;
+}
+
+.chat-box-frame[data-box-painted="true"] > .chat-box-figure[data-anchor="bottom-left"] { left: 0; }
+.chat-box-frame[data-box-painted="true"] > .chat-box-figure[data-anchor="bottom-right"] { right: 0; }
+
+.chat-box-frame[data-box-painted="true"] > .chat-box-figure[data-size="root"] {
+  bottom: 0;
+  left: 50%;
+  width: auto;
+  height: clamp(36px, 12vw, 64px);
+  max-width: 95%;
+  transform: translateX(-50%);
+}
+
+.chat-box-frame[data-box-painted="true"] > .chat-box-figure[data-rotation="180"] { transform: rotate(180deg); }
+.chat-box-frame[data-box-painted="true"] > .chat-box-figure[data-kind="ornament"] { opacity: 0.92; }
+
+/* Ticker mode keeps its flat border and does not draw painted artwork. */
+#chat[data-layout="ticker"] .chat-line[data-box-painted="true"] {
+  flex-wrap: nowrap;
+  border: 1px solid var(--paint-line, #7d8c98);
+  border-radius: 0;
+  padding: 0.2em 0.45em;
+  background: var(--paint-surface, #151b26);
+}
+
+#chat[data-layout="ticker"] .chat-line[data-box-painted="true"]::before,
+#chat[data-layout="ticker"] .chat-line[data-box-painted="true"]::after,
+#chat[data-layout="ticker"] .chat-line[data-box-painted="true"] > .chat-box-figure,
+#chat[data-layout="ticker"] > .chat-box-frame[data-box-painted="true"]::before,
+#chat[data-layout="ticker"] > .chat-box-frame[data-box-painted="true"]::after,
+#chat[data-layout="ticker"] > .chat-box-frame[data-box-painted="true"] > .chat-box-figure { display: none; }
+
+/* Cards share one height so the selected art and sample line remain easy to compare. */
+.box-style-card { height: 92px; min-height: 92px; grid-template-rows: 18px minmax(0, 1fr); }
+.box-style-preview { height: 58px; min-height: 58px; }
+.box-style-preview-figures { min-height: 58px; }
+
+.chat-line.box-style-sample[data-box-painted="true"] {
+  display: flex;
+  align-items: center;
+  box-sizing: border-box;
+  width: 100%;
+  height: 58px;
+  min-height: 58px;
+  max-width: 100%;
+  padding-block-start: calc(var(--paint-message-overhang-top, 0em) + var(--paint-message-inner-top, 0.45em));
+  padding-block-end: calc(var(--paint-message-overhang-bottom, 0em) + var(--paint-message-inner-bottom, 0.45em));
+  padding-inline-start: var(--paint-message-left, 0.75em);
+  padding-inline-end: var(--paint-message-right, 0.75em);
+  font-family: var(--t-box-font, var(--t-font-family, Arial, sans-serif));
+  font-weight: var(--t-box-font-weight, 700);
+}
+
+.chat-line.box-style-sample[data-box-painted="true"] > .chat-box-figure[data-size="root"] {
+  width: 4em;
+  height: 1.5em;
+}

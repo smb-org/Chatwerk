@@ -1,4 +1,13 @@
-import { BOX_STYLE_IDS, BOX_STYLE_REGISTRY, boxStyleTextColor, computeBoxAccentShades, type BoxStyleCategory, type BoxStyleId } from "../shared/box-styles";
+import {
+  BOX_PAINT_VARIABLES,
+  BOX_STYLE_IDS,
+  BOX_STYLE_REGISTRY,
+  boxPaintCssVariables,
+  boxStyleTextColor,
+  computeBoxAccentShades,
+  type BoxStyleCategory,
+  type BoxStyleId,
+} from "../shared/box-styles";
 import {
   ensureReadableNameColor,
   isValidColor,
@@ -17,7 +26,7 @@ export interface BoxSettingsPanelOptions {
   setThemeField: <K extends ThemeFieldName>(name: K, value: ThemeValues[K]) => boolean;
 }
 
-const BOX_CATEGORIES: readonly BoxStyleCategory[] = ["clean", "scifi", "fantasy", "retro", "cute", "nature"];
+const BOX_CATEGORIES: readonly BoxStyleCategory[] = ["clean", "scifi", "fantasy", "retro", "cute", "nature", "season"];
 const BOX_ACCENT_PROPERTIES = [
   ["--t-box-accent-bright", "bright"],
   ["--t-box-accent-mid", "mid"],
@@ -49,6 +58,9 @@ export function createBoxSettingsPanel(options: BoxSettingsPanelOptions): HTMLEl
     ["fit", "boxWidthFit"], ["full", "boxWidthFull"],
   ]));
   primaryChoices.appendChild(makeToggle(document, options, "boxStyleFont"));
+  primaryChoices.appendChild(makeRadioGroup(document, options, "boxFigure", [
+    ["newest", "boxFigureNewest"], ["all", "boxFigureAll"], ["off", "boxFigureOff"],
+  ]));
   controls.appendChild(primaryChoices);
   controls.appendChild(makeKitControls(document, options));
   panel.appendChild(controls);
@@ -131,6 +143,12 @@ export function syncBoxSettingsPanel(panel: HTMLElement, language: Language, the
     input.tabIndex = input.checked ? 0 : -1;
     input.closest("label")?.classList.toggle("is-selected", input.checked);
   }
+  for (const input of panel.querySelectorAll<HTMLInputElement>('input[name="theme-boxFigure"]')) {
+    input.checked = input.value === theme.boxFigure;
+    input.tabIndex = input.checked ? 0 : -1;
+  }
+  const figures = panel.querySelector<HTMLFieldSetElement>('[data-box-field="boxFigure"]');
+  if (figures) figures.disabled = !(BOX_STYLE_REGISTRY[theme.boxStyle].figures?.length);
   const accent = panel.querySelector<HTMLInputElement>("#theme-boxAccentColor-color");
   const hex = panel.querySelector<HTMLInputElement>("#theme-boxAccentColor-hex");
   if (accent) accent.value = theme.boxAccentColor.slice(0, 7);
@@ -237,7 +255,7 @@ function makeAccentControl(document: Document, options: BoxSettingsPanelOptions)
   return field;
 }
 
-function makeRadioGroup<K extends "boxScope" | "boxAccentSource" | "boxWidth" | "boxCorners">(
+function makeRadioGroup<K extends "boxScope" | "boxFigure" | "boxAccentSource" | "boxWidth" | "boxCorners">(
   document: Document,
   options: BoxSettingsPanelOptions,
   fieldName: K,
@@ -351,11 +369,12 @@ function makeRangeControl<K extends "boxBorderWidth" | "boxRadius" | "boxPadding
 function makeStyleSample(document: Document, id: BoxStyleId, language: Language): HTMLElement {
   const preview = document.createElement("span");
   preview.className = "box-style-preview";
+  if (BOX_STYLE_REGISTRY[id].figures?.length) preview.classList.add("box-style-preview-figures");
   const line = document.createElement("span");
   line.className = "chat-line box-style-sample";
   line.dataset.boxStyleSample = id;
   line.style.setProperty("font-size", "12px");
-  line.style.setProperty("font-weight", "700");
+  line.style.setProperty("font-weight", "var(--t-box-font-weight, 700)");
   line.style.setProperty("font-family", "var(--t-box-font, var(--t-font-family, Arial, sans-serif))");
   line.style.setProperty("gap", "4px");
   const metadata = document.createElement("span");
@@ -373,8 +392,27 @@ function makeStyleSample(document: Document, id: BoxStyleId, language: Language)
   metadata.appendChild(name);
   line.appendChild(metadata);
   line.appendChild(message);
+  for (const figure of BOX_STYLE_REGISTRY[id].figures ?? []) {
+    const image = document.createElement("img");
+    image.className = "chat-box-figure";
+    image.alt = "";
+    image.loading = "lazy";
+    image.dataset.assetSrc = figure.asset;
+    image.dataset.anchor = figure.anchor;
+    image.dataset.kind = figure.kind;
+    image.dataset.size = figure.size;
+    image.dataset.visible = "true";
+    if (figure.rotation) image.dataset.rotation = String(figure.rotation);
+    line.appendChild(image);
+  }
   preview.appendChild(line);
   return preview;
+}
+
+export function activateBoxStyleAssets(panel: HTMLElement): void {
+  for (const image of panel.querySelectorAll<HTMLImageElement>("img.chat-box-figure[data-asset-src]:not([src])")) {
+    image.src = image.dataset.assetSrc!;
+  }
 }
 
 function updateStyleSample(sample: HTMLElement | null, id: BoxStyleId, theme: ThemeConfig): void {
@@ -391,16 +429,19 @@ function updateStyleSample(sample: HTMLElement | null, id: BoxStyleId, theme: Th
     : theme.backgroundColor;
   const accentColor = nameColor;
   const shades = computeBoxAccentShades(accentColor);
+  const paintSurface = style.paint?.surface ?? style.surface;
   const readableBackground = id === "custom" ? rowBackground
     : id === "fenster" && accentSource === "fixed" ? shades.mid
-      : id === "fenster" ? "#354148" : id === "stick" ? "#fff7ea" : style.surface;
+      : id === "fenster" ? "#354148" : id === "stick" ? "#fff7ea" : paintSurface;
   if (name) name.style.setProperty("color", id === "fenster" && accentSource === "fixed"
     ? shades.ink
-    : ensureReadableNameColor(nameColor, readableBackground));
+    : style.paint
+      ? boxStyleTextColor(nameColor, style.paint.surface, style.tone)
+      : ensureReadableNameColor(nameColor, readableBackground));
   if (id === "none") sample.style.removeProperty("color");
   else if (id === "custom") sample.style.setProperty("color", ensureReadableNameColor(theme.textColor, rowBackground));
   else if (id === "terminal") sample.style.setProperty("color", ensureReadableNameColor(shades.bright, style.surface));
-  else sample.style.setProperty("color", boxStyleTextColor(theme.textColor, style.surface, style.tone));
+  else sample.style.setProperty("color", boxStyleTextColor(style.paint?.text ?? theme.textColor, paintSurface, style.tone));
 
   if (id === "none") {
     for (const key of ["boxStyle", "boxTone", "boxWidth", "boxStyleFont", "boxAccentSource", "boxCorners", "boxGlow"] as const) {
@@ -408,9 +449,16 @@ function updateStyleSample(sample: HTMLElement | null, id: BoxStyleId, theme: Th
     }
     sample.classList.remove("chat-box-name-plate", "chat-line-newest");
     sample.style.removeProperty("--t-box-font");
+    sample.style.removeProperty("--t-box-font-weight");
     sample.style.removeProperty("--t-box-surface");
     sample.style.removeProperty("--t-row-background");
     sample.style.removeProperty("background-color");
+    sample.classList.remove("chat-line-painted");
+    delete sample.dataset.boxPainted;
+    delete sample.dataset.paintFrame;
+    delete sample.dataset.boxAccentTarget;
+    delete sample.dataset.boxAccentDefault;
+    for (const property of BOX_PAINT_VARIABLES) sample.style.removeProperty(property);
     for (const [property] of BOX_ACCENT_PROPERTIES) sample.style.removeProperty(property);
     return;
   }
@@ -420,6 +468,21 @@ function updateStyleSample(sample: HTMLElement | null, id: BoxStyleId, theme: Th
   sample.dataset.boxWidth = theme.boxWidth;
   sample.dataset.boxStyleFont = String(theme.boxStyleFont);
   sample.dataset.boxAccentSource = accentSource;
+  if (style.painted && style.paint) {
+    sample.classList.add("chat-line-painted");
+    sample.dataset.boxPainted = "true";
+    sample.dataset.paintFrame = style.paint.frame;
+    sample.dataset.boxAccentTarget = style.paint.accentTarget;
+    sample.dataset.boxAccentDefault = String(accentSource === "fixed" && theme.boxAccentColor.toLowerCase() === "#35c8ff");
+    for (const [property, value] of Object.entries(boxPaintCssVariables(style))) sample.style.setProperty(property, value);
+  } else {
+    sample.classList.remove("chat-line-painted");
+    delete sample.dataset.boxPainted;
+    delete sample.dataset.paintFrame;
+    delete sample.dataset.boxAccentTarget;
+    delete sample.dataset.boxAccentDefault;
+    for (const property of BOX_PAINT_VARIABLES) sample.style.removeProperty(property);
+  }
   sample.style.removeProperty("background-color");
   if (id === "custom") {
     const rowSurface = themeRowBackground(theme);
@@ -430,11 +493,17 @@ function updateStyleSample(sample: HTMLElement | null, id: BoxStyleId, theme: Th
     sample.style.removeProperty("--t-row-background");
   }
   for (const [property, shade] of BOX_ACCENT_PROPERTIES) sample.style.setProperty(property, shades[shade]);
-  if (theme.boxStyleFont && style.font !== "inherit") sample.style.setProperty("--t-box-font", `"${style.font}", sans-serif`);
-  else sample.style.removeProperty("--t-box-font");
+  if (theme.boxStyleFont && style.font !== "inherit") {
+    sample.style.setProperty("--t-box-font", `"${style.font}", sans-serif`);
+    if (style.fontWeight) sample.style.setProperty("--t-box-font-weight", String(style.fontWeight));
+    else sample.style.removeProperty("--t-box-font-weight");
+  } else {
+    sample.style.removeProperty("--t-box-font");
+    sample.style.removeProperty("--t-box-font-weight");
+  }
   const namePlate = id === "custom" ? theme.boxNamePlate : style.namePlate;
   sample.classList.toggle("chat-box-name-plate", namePlate);
-  sample.classList.toggle("chat-line-newest", id === "terminal" || style.figure?.visibility === "newest");
+  sample.classList.toggle("chat-line-newest", id === "terminal" || Boolean(style.figures?.some((figure) => figure.kind === "character")));
   if (id === "custom") {
     sample.dataset.boxCorners = theme.boxCorners;
     sample.dataset.boxGlow = String(theme.boxGlow);
