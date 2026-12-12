@@ -1,4 +1,4 @@
-import { BOX_STYLE_REGISTRY, boxPaintSurfaceStops, boxStyleTextColor, isBoxStyleId, type BoxStyleId } from "./box-styles";
+import { BOX_STYLE_REGISTRY, boxPaintSurfaceStops, boxStyleTextColor, isBoxStyleId, type BoxStyleCategory, type BoxStyleId } from "./box-styles";
 
 export const SCHEMA_VERSION = 1;
 export const LEGIBILITY_MINIMUM_RATIO = 4.5;
@@ -596,11 +596,87 @@ export function boxStylePreset(id: BoxStyleId): Partial<ThemeValues> {
   };
 }
 
+type PrefixEntry = { name: { de: string; en: string }; color: string };
+export type RolePrefixPresetId = "wow" | "starship" | "tavern" | "arcade" | "plain";
+/** Prefix presets in role order: highlighted, broadcaster, moderator, vip, subscriber, everyone. "wow" is ROLE_CHANNEL_DEFINITIONS. */
+export const ROLE_PREFIX_PRESETS: Record<RolePrefixPresetId, { labelKey: string; roles: Record<RoleChannelId, PrefixEntry> }> = {
+  wow: { labelKey: "rolePrefixPresetWow", roles: ROLE_CHANNEL_DEFINITIONS },
+  starship: { labelKey: "rolePrefixPresetStarship", roles: {
+    highlighted: { name: { de: "Notruf", en: "Distress" }, color: "#FF5A5A" },
+    broadcaster: { name: { de: "Kapitän", en: "Captain" }, color: "#FFB347" },
+    moderator: { name: { de: "Brücke", en: "Bridge" }, color: "#2EC4D6" },
+    vip: { name: { de: "Gast an Bord", en: "Guest aboard" }, color: "#B388FF" },
+    subscriber: { name: { de: "Crew", en: "Crew" }, color: "#5AA9FF" },
+    everyone: { name: { de: "Funk", en: "Comms" }, color: "#8FA8BA" },
+  } },
+  tavern: { labelKey: "rolePrefixPresetTavern", roles: {
+    highlighted: { name: { de: "Geheim", en: "Secret" }, color: "#C58AE0" },
+    broadcaster: { name: { de: "Thron", en: "Throne" }, color: "#E0A030" },
+    moderator: { name: { de: "Wache", en: "Guard" }, color: "#E07B39" },
+    vip: { name: { de: "Ehrengast", en: "Guest of honour" }, color: "#D9B65C" },
+    subscriber: { name: { de: "Gefährten", en: "Companions" }, color: "#7FB85A" },
+    everyone: { name: { de: "Schankraum", en: "Taproom" }, color: "#C49A6C" },
+  } },
+  arcade: { labelKey: "rolePrefixPresetArcade", roles: {
+    highlighted: { name: { de: "Bonus", en: "Bonus" }, color: "#FF4FD8" },
+    broadcaster: { name: { de: "Endboss", en: "Final boss" }, color: "#FF5252" },
+    moderator: { name: { de: "Schiri", en: "Ref" }, color: "#F2C200" },
+    vip: { name: { de: "Highscore", en: "High score" }, color: "#2BC8F0" },
+    subscriber: { name: { de: "Team", en: "Team" }, color: "#3DD65C" },
+    everyone: { name: { de: "Lobby", en: "Lobby" }, color: "#9C94F0" },
+  } },
+  plain: { labelKey: "rolePrefixPresetPlain", roles: {
+    highlighted: { name: { de: "Hervorgehoben", en: "Highlighted" }, color: "#E8A24F" },
+    broadcaster: { name: { de: "Streamer", en: "Streamer" }, color: "#E8586F" },
+    moderator: { name: { de: "Mod", en: "Mod" }, color: "#3FAF6A" },
+    vip: { name: { de: "VIP", en: "VIP" }, color: "#AD78E6" },
+    subscriber: { name: { de: "Sub", en: "Sub" }, color: "#5594E0" },
+    everyone: { name: { de: "Chat", en: "Chat" }, color: "#9AA3AC" },
+  } },
+};
+export const ROLE_PREFIX_PRESET_IDS = Object.keys(ROLE_PREFIX_PRESETS) as RolePrefixPresetId[];
+
+/** Names and colors of every role for one preset. Does not touch roleChannels (on/off). */
+export function rolePrefixPresetPatch(preset: RolePrefixPresetId, language: "de" | "en"): Partial<ThemeValues> {
+  const patch: Record<string, string> = {};
+  for (const role of ROLE_CHANNEL_IDS) {
+    const entry = ROLE_PREFIX_PRESETS[preset].roles[role];
+    patch[roleChannelNameField(role)] = entry.name[language];
+    patch[roleChannelColorField(role)] = entry.color;
+  }
+  return patch as Partial<ThemeValues>;
+}
+
+const ROLE_PREFIX_CATEGORY_PRESET: Partial<Record<BoxStyleCategory, RolePrefixPresetId>> = { scifi: "starship", fantasy: "tavern", retro: "arcade" };
+
+const PRESET_NAMES: ReadonlySet<string> = new Set(
+  Object.values(ROLE_PREFIX_PRESETS).flatMap((preset) => Object.values(preset.roles).flatMap((entry) => [entry.name.de, entry.name.en])),
+);
+
+/**
+ * Prefix fill for picking a box style. A role is replaced (name and color) only when its name is empty or a preset
+ * name in either language, so hand-typed names stay. Never touches roleChannels.
+ */
+export function boxStylePrefixPatch(theme: ThemeConfig, id: BoxStyleId, language: "de" | "en"): Partial<ThemeValues> {
+  const preset = rolePrefixPresetPatch(ROLE_PREFIX_CATEGORY_PRESET[BOX_STYLE_REGISTRY[id].category] ?? "plain", language) as Record<string, string>;
+  const patch: Record<string, string> = {};
+  for (const role of ROLE_CHANNEL_IDS) {
+    const nameField = roleChannelNameField(role);
+    const current = theme[nameField];
+    if (current !== "" && !PRESET_NAMES.has(current)) continue;
+    patch[nameField] = preset[nameField]!;
+    const colorField = roleChannelColorField(role);
+    patch[colorField] = preset[colorField]!;
+  }
+  return patch as Partial<ThemeValues>;
+}
+
 /** Patch for picking a box style: its preset, or for none/custom the defaults of every field still at the old preset. */
-export function boxStyleChangePatch(theme: ThemeConfig, id: BoxStyleId): Partial<ThemeValues> {
+export function boxStyleChangePatch(theme: ThemeConfig, id: BoxStyleId, language?: "de" | "en"): Partial<ThemeValues> {
+  const prefixes = language ? boxStylePrefixPatch(theme, id, language) : {};
   const preset = boxStylePreset(id);
-  if (Object.keys(preset).length > 0) return { boxStyle: id, ...preset };
-  const patch: Record<string, unknown> = { boxStyle: id, boxColors: "own" };
+  if (Object.keys(preset).length > 0) return { ...prefixes, boxStyle: id, ...preset };
+  const patch: Record<string, unknown> = { ...prefixes, boxStyle: id, boxColors: "own" };
   for (const [name, value] of Object.entries(boxStylePreset(theme.boxStyle))) {
     if (name !== "boxColors" && theme[name as ThemeFieldName] === value) patch[name] = DEFAULTS[name as ThemeFieldName];
   }

@@ -15,8 +15,12 @@ import {
   boxSurfaceOverride,
   estimateTextLegibility,
   isValidColor,
+  ROLE_PREFIX_PRESETS,
+  ROLE_PREFIX_PRESET_IDS,
   roleChannelColorField,
   roleChannelNameField,
+  rolePrefixPresetPatch,
+  type RolePrefixPresetId,
   validateTheme,
   type ThemeConfig,
   type ThemeFieldName,
@@ -849,14 +853,28 @@ function makeRoleChannelsGroup(): HTMLElement {
   toggle.addEventListener("change", () => setThemeField("roleChannels", toggle.checked));
   heading.appendChild(toggle);
   heading.appendChild(document.createTextNode(translate(language, "groupRoleChannels")));
-  const adventureLookButton = document.createElement("button");
-  adventureLookButton.id = "apply-adventure-look";
-  adventureLookButton.type = "button";
-  adventureLookButton.className = "small-button role-channel-adventure-button";
-  adventureLookButton.textContent = translate(language, "adventureLookButton");
-  adventureLookButton.addEventListener("click", applyAdventureLook);
+  const presetSelect = document.createElement("select");
+  presetSelect.id = "role-prefix-preset";
+  presetSelect.className = "select-control role-prefix-preset";
+  presetSelect.setAttribute("aria-label", translate(language, "rolePrefixPreset"));
+  const placeholder = document.createElement("option");
+  placeholder.value = "";
+  placeholder.textContent = translate(language, "rolePrefixPreset");
+  placeholder.selected = true;
+  placeholder.disabled = true;
+  presetSelect.appendChild(placeholder);
+  for (const id of ROLE_PREFIX_PRESET_IDS) {
+    const option = document.createElement("option");
+    option.value = id;
+    option.textContent = translate(language, ROLE_PREFIX_PRESETS[id].labelKey as TranslationKey);
+    presetSelect.appendChild(option);
+  }
+  presetSelect.addEventListener("change", () => {
+    applyThemePatch(rolePrefixPresetPatch(presetSelect.value as RolePrefixPresetId, language), true);
+    presetSelect.value = "";
+  });
   legend.appendChild(heading);
-  legend.appendChild(adventureLookButton);
+  legend.appendChild(presetSelect);
   group.appendChild(legend);
 
   const rows = document.createElement("div");
@@ -1321,7 +1339,7 @@ function formattedRange(name: ThemeFieldName, value: number, unit: string): stri
 function setThemeField<K extends ThemeFieldName>(name: K, value: ThemeValues[K]): boolean {
   if (name === "reactionHypeTrain" && !isHypeTrainOwnChannel()) return false;
   const patch = { [name]: value } as Partial<ThemeValues>;
-  if (name === "boxStyle") return applyThemePatch(boxStyleChangePatch(theme, value as ThemeValues["boxStyle"]), true);
+  if (name === "boxStyle") return applyThemePatch(boxStyleChangePatch(theme, value as ThemeValues["boxStyle"], language), true);
   // A style's font only wins while "Use style font" is on, so picking a font switches it off.
   if (name === "fontFamily" && theme.boxStyleFont && BOX_STYLE_REGISTRY[theme.boxStyle].font !== "inherit") patch.boxStyleFont = false;
   // Whole-chat boxes draw the panel colors, so keep the panel where the row background was.
@@ -1374,8 +1392,6 @@ async function applyAdventureLook(): Promise<void> {
   const savedOverlay = overlay;
   const selectionVersion = overlaySelectionVersion;
   const wasInert = controlsRoot.inert;
-  const button = controlsRoot.querySelector<HTMLButtonElement>("#apply-adventure-look");
-  if (button) button.disabled = true;
   controlsRoot.inert = true;
   try {
     await flushQueuedThemeChanges();
@@ -1406,7 +1422,6 @@ async function applyAdventureLook(): Promise<void> {
     }
   } finally {
     controlsRoot.inert = wasInert;
-    if (button?.isConnected) button.disabled = false;
   }
 }
 
