@@ -52,7 +52,7 @@ test("role channels work in Studio, wrap cleanly, and render with message and ch
   await expect(page.locator("#theme-roleChannelModeratorName")).toBeDisabled();
   await expect(page.locator("#theme-roleChannelModeratorName")).toHaveAttribute("placeholder", "Offizier");
   await expect(page.locator("#theme-roleChannelModeratorName")).toHaveValue("");
-  await expect(page.locator("#apply-adventure-look")).toHaveText("WoW-Chat übernehmen");
+  await expect(page.locator("#role-prefix-preset")).toBeVisible();
   const roleRows = group.locator("[data-role-channel]");
   for (const row of await roleRows.all()) {
     await expect(row).toBeVisible();
@@ -79,7 +79,7 @@ test("role channels work in Studio, wrap cleanly, and render with message and ch
   await expect(page.locator("#theme-roleChannelSubscriberName")).toHaveValue("Gilde");
   await expect(page.locator("#theme-roleChannelEveryoneName")).toHaveValue("Allgemein");
   await expect(page.locator("#theme-nameOnOwnLine")).toBeDisabled();
-  await expect(page.locator(".name-on-own-line-hint")).toContainText("Rollenkanälen");
+  await expect(page.locator(".name-on-own-line-hint")).toContainText("Rollen-Präfixen");
   expect((await group.boundingBox())!.y).toBe(beforeToggle!.y);
   expect((await group.boundingBox())!.height).toBe(beforeToggle!.height);
 
@@ -94,12 +94,23 @@ test("role channels work in Studio, wrap cleanly, and render with message and ch
   await emptyName.blur();
   await expect(emptyName).toHaveValue("Allgemein");
 
+  const boxHeight = (await group.boundingBox())!.height;
+  await page.locator("#role-prefix-preset").selectOption("starship");
+  await expect(page.locator("#theme-roleChannelBroadcasterName")).toHaveValue("Kapitän");
+  await expect(page.locator("#theme-roleChannelEveryoneName")).toHaveValue("Funk");
+  await expect(toggle).toBeChecked();
+  expect((await group.boundingBox())!.height).toBe(boxHeight);
+  await group.screenshot({ path: path.join(shots, "prefix-picker.png") });
+  await page.locator("#role-prefix-preset").selectOption("wow");
+  await expect(page.locator("#theme-roleChannelBroadcasterName")).toHaveValue("Schlachtzug");
+
   const chat = page.frameLocator("#studio-preview").locator("#chat");
   await setRange(page, "fontSize", 24);
   await setThemeChoice(page, "layout", "ticker");
   await setThemeChecked(page, "reactionRaid", false);
+  await page.getByRole("tab", { name: "Boxen", exact: true }).click();
+  await page.locator("#box-wow-card").click();
   await page.getByRole("tab", { name: "Nachrichten", exact: true }).click();
-  await page.locator("#apply-adventure-look").click();
   await expect(page.locator("#undo-look")).toBeVisible();
   await expect(chat).toHaveAttribute("data-box-style", "custom");
   await expect(chat).toHaveAttribute("data-box-scope", "chat");
@@ -116,8 +127,9 @@ test("role channels work in Studio, wrap cleanly, and render with message and ch
   await setRange(page, "fontSize", 18);
   await setThemeChoice(page, "layout", "stack");
   await setThemeChecked(page, "reactionRaid", true);
+  await page.getByRole("tab", { name: "Boxen", exact: true }).click();
+  await page.locator("#box-wow-card").click();
   await page.getByRole("tab", { name: "Nachrichten", exact: true }).click();
-  await page.locator("#apply-adventure-look").click();
   await expect(page.locator("#undo-look")).toBeVisible();
   await expect(chat).toHaveAttribute("data-box-style", "custom");
 
@@ -193,7 +205,7 @@ test("role channels work in Studio, wrap cleanly, and render with message and ch
   await page.reload();
   await expect(page.getByRole("tab", { name: "Messages", exact: true })).toBeVisible();
   await page.getByRole("tab", { name: "Messages", exact: true }).click();
-  await expect(page.locator('[data-group="Role Channels"] legend > .role-channel-toggle')).toHaveText("Roles as channels");
+  await expect(page.locator('[data-group="Role Channels"] legend > .role-channel-toggle')).toHaveText("Role prefixes");
   await expect(page.locator("#theme-roleChannelModeratorName")).toHaveAttribute("placeholder", "Officer");
 
   const shared = {
