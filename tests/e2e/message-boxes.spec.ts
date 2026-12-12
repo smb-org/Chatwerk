@@ -294,9 +294,9 @@ test("message boxes render at 400px and 150px and keep the Studio picker steady"
   await page.locator('[data-box-category="all"]').evaluate((element) => (element as HTMLButtonElement).click());
 
   await page.setViewportSize({ width: 1_024, height: 960 });
-  const narrowControls = await page.locator(".box-primary-choices").evaluate((parent) => {
+  const narrowControls = await page.locator(".box-settings-controls").evaluate((parent) => {
     const bounds = parent.getBoundingClientRect();
-    const children = [...parent.children].map((child) => child.getBoundingClientRect());
+    const children = [...parent.querySelectorAll(".settings-group > .theme-control")].map((child) => child.getBoundingClientRect());
     return children.map(({ left, right }) => ({ left, right, parentLeft: bounds.left, parentRight: bounds.right }));
   });
   expect(narrowControls.every(({ left, right, parentLeft, parentRight }) => left >= parentLeft - 0.5 && right <= parentRight + 0.5))

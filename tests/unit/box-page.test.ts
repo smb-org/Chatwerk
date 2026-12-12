@@ -101,7 +101,7 @@ describe("Studio box settings", () => {
     const panel = createBoxSettingsPanel({ document: dom.window.document, language: "de", getTheme: () => theme, setThemeField });
     dom.window.document.body.appendChild(panel);
 
-    expect(panel.querySelector(".box-settings-controls")!.firstElementChild?.getAttribute("data-box-field")).toBe("boxScope");
+    expect(panel.querySelector(".box-settings-controls [data-box-field]")?.getAttribute("data-box-field")).toBe("boxScope");
     panel.querySelector<HTMLInputElement>('input[name="theme-boxScope"][value="chat"]')!.click();
 
     expect(theme.boxScope).toBe("chat");

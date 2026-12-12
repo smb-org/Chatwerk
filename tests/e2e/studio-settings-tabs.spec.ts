@@ -36,7 +36,7 @@ test("settings tabs own every non-channel theme field and translate Appearance",
     await expect(tabs.nth(index)).toHaveAttribute("aria-selected", index === 0 ? "true" : "false");
   }
 
-  const renderedFields = await page.locator(".theme-control[data-theme-field]").evaluateAll((controls) =>
+  const renderedFields = await page.locator(".theme-control[data-theme-field]:not(.box-settings *)").evaluateAll((controls) =>
     controls.map((control) => {
       const panel = control.closest<HTMLElement>("[role='tabpanel']");
       const group = control.closest<HTMLElement>("[data-group]")?.dataset.group;
@@ -157,7 +157,8 @@ test("tab switching leaves the status, tab strip, warning slot, and preview stag
   const layoutTop = await firstControlTop("layout", "#settings-tabpanel-layout .settings-group .theme-control");
   const boxesTop = await firstControlTop("boxes", "#settings-tabpanel-boxes .box-settings-controls [data-theme-field='boxScope']");
   expect(appearanceTop).toBeGreaterThan(layoutTop);
-  expect(boxesTop).toBe(layoutTop);
+  // The Boxes tab starts with a group heading, like Appearance.
+  expect(boxesTop).toBe(appearanceTop);
 });
 
 test("settings stay left of the preview and preview controls stay anchored to it", async ({ page }) => {
