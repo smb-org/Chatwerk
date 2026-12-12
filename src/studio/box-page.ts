@@ -46,24 +46,22 @@ export function createBoxSettingsPanel(options: BoxSettingsPanelOptions): HTMLEl
 
   const controls = document.createElement("div");
   controls.className = "box-settings-controls";
-  controls.appendChild(makeRadioGroup(document, options, "boxScope", [
+  const main = makeGroup(document, t(options.language, "groupBox"));
+  main.appendChild(makeRadioGroup(document, options, "boxScope", [
     ["message", "boxScopeMessage"], ["chat", "boxScopeChat"],
-  ]));
-  controls.appendChild(makeAccentControl(document, options));
-
-  const primaryChoices = document.createElement("div");
-  primaryChoices.className = "box-primary-choices";
-  primaryChoices.appendChild(makeRadioGroup(document, options, "boxAccentSource", [
-    ["fixed", "boxAccentFixed"], ["name", "boxAccentName"],
-  ]));
-  primaryChoices.appendChild(makeRadioGroup(document, options, "boxWidth", [
-    ["fit", "boxWidthFit"], ["full", "boxWidthFull"],
-  ]));
-  primaryChoices.appendChild(makeToggle(document, options, "boxStyleFont"));
-  primaryChoices.appendChild(makeRadioGroup(document, options, "boxFigure", [
+  ], { span: "full" }));
+  main.appendChild(makeAccentControl(document, options));
+  main.appendChild(makeRadioGroup(document, options, "boxFigure", [
     ["newest", "boxFigureNewest"], ["all", "boxFigureAll"], ["off", "boxFigureOff"],
-  ]));
-  controls.appendChild(primaryChoices);
+  ], { hintKey: "boxHintFigures" }));
+  main.appendChild(makeRadioGroup(document, options, "boxAccentSource", [
+    ["fixed", "boxAccentFixed"], ["name", "boxAccentName"],
+  ], { hintKey: "boxHintScopeMessage" }));
+  main.appendChild(makeRadioGroup(document, options, "boxWidth", [
+    ["fit", "boxWidthFit"], ["full", "boxWidthFull"],
+  ], { hintKey: "boxHintScopeMessage" }));
+  main.appendChild(makeToggle(document, options, "boxStyleFont"));
+  controls.appendChild(main);
   controls.appendChild(makeKitControls(document, options));
   panel.appendChild(controls);
 
@@ -141,17 +139,11 @@ export function createBoxSettingsPanel(options: BoxSettingsPanelOptions): HTMLEl
 }
 
 export function syncBoxSettingsPanel(panel: HTMLElement, language: Language, theme: ThemeConfig): void {
-  for (const input of panel.querySelectorAll<HTMLInputElement>('input[name="theme-boxScope"]')) {
-    input.checked = input.value === theme.boxScope;
-    input.tabIndex = input.checked ? 0 : -1;
-    input.closest("label")?.classList.toggle("is-selected", input.checked);
-  }
-  for (const input of panel.querySelectorAll<HTMLInputElement>('input[name="theme-boxFigure"]')) {
-    input.checked = input.value === theme.boxFigure;
-    input.tabIndex = input.checked ? 0 : -1;
-  }
-  const figures = panel.querySelector<HTMLFieldSetElement>('[data-box-field="boxFigure"]');
-  if (figures) figures.disabled = !(BOX_STYLE_REGISTRY[theme.boxStyle].figures?.length);
+  const chatScope = theme.boxScope === "chat";
+  const customActive = theme.boxStyle === "custom";
+  syncRadios(panel, "boxScope", theme.boxScope);
+  syncRadios(panel, "boxFigure", theme.boxFigure);
+  setDisabled(panel, "boxFigure", !(BOX_STYLE_REGISTRY[theme.boxStyle].figures?.length));
   const accent = panel.querySelector<HTMLInputElement>("#theme-boxAccentColor-color");
   const hex = panel.querySelector<HTMLInputElement>("#theme-boxAccentColor-hex");
   if (accent) accent.value = theme.boxAccentColor.slice(0, 7);
@@ -159,37 +151,25 @@ export function syncBoxSettingsPanel(panel: HTMLElement, language: Language, the
     hex.value = theme.boxAccentColor.toUpperCase();
     hex.removeAttribute("aria-invalid");
   }
-  for (const input of panel.querySelectorAll<HTMLInputElement>('input[name="theme-boxAccentSource"]')) {
-    input.checked = input.value === (theme.boxScope === "chat" ? "fixed" : theme.boxAccentSource);
-    input.tabIndex = input.checked ? 0 : -1;
-    input.closest("label")?.classList.toggle("is-selected", input.checked);
-  }
-  const accentSource = panel.querySelector<HTMLFieldSetElement>('[data-box-field="boxAccentSource"]');
-  if (accentSource) accentSource.disabled = theme.boxScope === "chat";
-  for (const input of panel.querySelectorAll<HTMLInputElement>('input[name="theme-boxWidth"]')) {
-    input.checked = input.value === theme.boxWidth;
-    input.tabIndex = input.checked ? 0 : -1;
-    input.closest("label")?.classList.toggle("is-selected", input.checked);
-  }
-  const boxWidth = panel.querySelector<HTMLFieldSetElement>('[data-box-field="boxWidth"]');
-  if (boxWidth) boxWidth.disabled = theme.boxScope === "chat";
+  syncRadios(panel, "boxAccentSource", chatScope ? "fixed" : theme.boxAccentSource);
+  setDisabled(panel, "boxAccentSource", chatScope);
+  syncRadios(panel, "boxWidth", theme.boxWidth);
+  setDisabled(panel, "boxWidth", chatScope);
   const fontToggle = panel.querySelector<HTMLInputElement>("#theme-boxStyleFont");
   if (fontToggle) fontToggle.checked = theme.boxStyleFont;
-  const customActive = theme.boxStyle === "custom";
   const kit = panel.querySelector<HTMLFieldSetElement>("#box-kit-controls");
   if (kit) kit.disabled = !customActive;
-  for (const input of panel.querySelectorAll<HTMLInputElement>("[data-box-kit-control]")) {
-    input.disabled = !customActive || (theme.boxScope === "chat" && input.id === "theme-boxNamePlate");
+  const kitHint = kit?.querySelector<HTMLElement>(":scope > .control-hint");
+  if (kitHint) kitHint.style.visibility = customActive ? "hidden" : "visible";
+  for (const control of panel.querySelectorAll<HTMLElement>("#box-kit-controls .theme-control[data-theme-field]")) {
+    const namePlate = control.dataset.themeField === "boxNamePlate";
+    setDisabled(panel, control.dataset.themeField!, !customActive || (chatScope && namePlate), namePlate && customActive);
   }
 
   syncRange(panel, "boxBorderWidth", theme.boxBorderWidth, language);
   syncRange(panel, "boxRadius", theme.boxRadius, language);
   syncRange(panel, "boxPadding", theme.boxPadding, language);
-  for (const input of panel.querySelectorAll<HTMLInputElement>('input[name="theme-boxCorners"]')) {
-    input.checked = input.value === theme.boxCorners;
-    input.tabIndex = input.checked ? 0 : -1;
-    input.closest("label")?.classList.toggle("is-selected", input.checked);
-  }
+  syncRadios(panel, "boxCorners", theme.boxCorners);
   const glow = panel.querySelector<HTMLInputElement>("#theme-boxGlow");
   if (glow) glow.checked = theme.boxGlow;
   const namePlate = panel.querySelector<HTMLInputElement>("#theme-boxNamePlate");
@@ -218,15 +198,62 @@ export function syncBoxSettingsPanel(panel: HTMLElement, language: Language, the
   if (title) title.textContent = t(language, "boxStylePickerTitle");
 }
 
+function makeGroup(document: Document, title: string): HTMLFieldSetElement {
+  const group = document.createElement("fieldset");
+  group.className = "settings-group";
+  const legend = document.createElement("legend");
+  legend.textContent = title;
+  group.appendChild(legend);
+  return group;
+}
+
+function makeControl(document: Document, field: string, span?: "full"): HTMLElement {
+  const control = document.createElement("div");
+  control.className = "theme-control";
+  control.dataset.themeField = field;
+  if (span) control.dataset.span = span;
+  return control;
+}
+
+/** The hint's space is always reserved; setDisabled only toggles its visibility. */
+function makeHint(document: Document, language: Language, key: string): HTMLElement {
+  const hint = document.createElement("p");
+  hint.className = "control-hint";
+  hint.textContent = t(language, key);
+  hint.style.visibility = "hidden";
+  return hint;
+}
+
+/** Dims a control like the other tabs do and shows its hint; also disables its form controls. */
+function setDisabled(panel: HTMLElement, field: string, disabled: boolean, showHint = true): void {
+  const control = panel.querySelector<HTMLElement>(`.theme-control[data-theme-field="${field}"]`);
+  if (!control) return;
+  control.dataset.disabled = String(disabled);
+  for (const element of control.querySelectorAll<HTMLInputElement | HTMLFieldSetElement>("fieldset, input")) {
+    element.disabled = disabled;
+  }
+  const hint = control.querySelector<HTMLElement>(":scope > .control-hint");
+  if (hint) hint.style.visibility = disabled && showHint ? "visible" : "hidden";
+}
+
+function syncRadios(panel: HTMLElement, field: string, value: string): void {
+  for (const input of panel.querySelectorAll<HTMLInputElement>(`input[name="theme-${field}"]`)) {
+    input.checked = input.value === value;
+    input.tabIndex = input.checked ? 0 : -1;
+    input.closest("label")?.classList.toggle("is-selected", input.checked);
+  }
+}
+
 function makeAccentControl(document: Document, options: BoxSettingsPanelOptions): HTMLElement {
-  const field = document.createElement("div");
-  field.className = "box-accent-control";
-  field.dataset.themeField = "boxAccentColor";
+  const field = makeControl(document, "boxAccentColor");
+  const head = document.createElement("div");
+  head.className = "control-head";
   const label = document.createElement("label");
+  label.className = "control-label";
   label.htmlFor = "theme-boxAccentColor-color";
   label.textContent = t(options.language, "fieldBoxAccentColor");
   const line = document.createElement("div");
-  line.className = "box-accent-line";
+  line.className = "color-line";
   const color = document.createElement("input");
   color.type = "color";
   color.id = "theme-boxAccentColor-color";
@@ -234,7 +261,7 @@ function makeAccentControl(document: Document, options: BoxSettingsPanelOptions)
   const hex = document.createElement("input");
   hex.type = "text";
   hex.id = "theme-boxAccentColor-hex";
-  hex.className = "box-accent-hex";
+  hex.className = "hex-control";
   hex.maxLength = 9;
   hex.pattern = "#[0-9A-Fa-f]{6}([0-9A-Fa-f]{2})?";
   hex.setAttribute("aria-label", `${label.textContent} ${t(options.language, "colorHex")}`);
@@ -253,9 +280,10 @@ function makeAccentControl(document: Document, options: BoxSettingsPanelOptions)
     color.value = value.slice(0, 7);
     changeThemeField(options, field.closest(".box-settings") as HTMLElement, "boxAccentColor", value.toLowerCase());
   });
+  head.appendChild(label);
   line.appendChild(color);
   line.appendChild(hex);
-  field.appendChild(label);
+  field.appendChild(head);
   field.appendChild(line);
   return field;
 }
@@ -265,74 +293,74 @@ function makeRadioGroup<K extends "boxScope" | "boxFigure" | "boxAccentSource" |
   options: BoxSettingsPanelOptions,
   fieldName: K,
   choices: ReadonlyArray<readonly [ThemeValues[K] & string, string]>,
+  layout: { span?: "full"; hintKey?: string } = {},
 ): HTMLElement {
+  const control = makeControl(document, fieldName, layout.span);
   const group = document.createElement("fieldset");
-  group.className = "box-option-group";
+  group.className = "theme-control";
   group.dataset.boxField = fieldName;
-  group.dataset.themeField = fieldName;
+  group.setAttribute("role", "radiogroup");
   group.setAttribute("aria-label", t(options.language, fieldLabelKey(fieldName)));
   const legend = document.createElement("legend");
+  legend.className = "control-label";
   legend.textContent = t(options.language, fieldLabelKey(fieldName));
-  const choicesRoot = document.createElement("div");
-  choicesRoot.className = "box-option-choices";
+  const row = document.createElement("div");
+  row.className = "segmented-group";
   for (const [value, labelKey] of choices) {
     const label = document.createElement("label");
-    label.className = "box-option-choice";
     const input = document.createElement("input");
     input.type = "radio";
     input.name = `theme-${fieldName}`;
     input.value = value;
     input.addEventListener("change", () => {
-      if (!input.checked) return;
-      for (const option of choicesRoot.querySelectorAll<HTMLInputElement>('input[type="radio"]')) {
-        option.closest("label")?.classList.toggle("is-selected", option.checked);
-      }
-    });
-    input.addEventListener("change", () => {
-      if (input.checked) changeThemeField(options, group.closest(".box-settings") as HTMLElement, fieldName, value);
+      if (input.checked) changeThemeField(options, control.closest(".box-settings") as HTMLElement, fieldName, value);
     });
     label.appendChild(input);
     label.appendChild(document.createTextNode(t(options.language, labelKey)));
-    choicesRoot.appendChild(label);
+    row.appendChild(label);
   }
   group.appendChild(legend);
-  group.appendChild(choicesRoot);
-  return group;
+  group.appendChild(row);
+  control.appendChild(group);
+  if (layout.hintKey) control.appendChild(makeHint(document, options.language, layout.hintKey));
+  return control;
 }
 
 function makeToggle<K extends "boxStyleFont" | "boxGlow" | "boxNamePlate">(
   document: Document,
   options: BoxSettingsPanelOptions,
   fieldName: K,
+  hintKey?: string,
 ): HTMLElement {
-  const field = document.createElement("label");
-  field.className = "box-toggle";
-  field.dataset.themeField = fieldName;
+  const control = makeControl(document, fieldName);
+  const label = document.createElement("label");
+  label.className = "control-label toggle-control";
   const input = document.createElement("input");
   input.type = "checkbox";
   input.id = `theme-${fieldName}`;
+  input.setAttribute("aria-label", t(options.language, fieldLabelKey(fieldName)));
   input.addEventListener("change", () => {
-    changeThemeField(options, field.closest(".box-settings") as HTMLElement, fieldName, input.checked);
+    changeThemeField(options, control.closest(".box-settings") as HTMLElement, fieldName, input.checked);
   });
-  field.appendChild(input);
-  field.appendChild(document.createTextNode(t(options.language, fieldLabelKey(fieldName))));
-  return field;
+  label.appendChild(input);
+  label.appendChild(document.createTextNode(t(options.language, fieldLabelKey(fieldName))));
+  control.appendChild(label);
+  if (hintKey) control.appendChild(makeHint(document, options.language, hintKey));
+  return control;
 }
 
 function makeKitControls(document: Document, options: BoxSettingsPanelOptions): HTMLElement {
-  const kit = document.createElement("fieldset");
-  kit.className = "box-kit-controls";
+  const kit = makeGroup(document, t(options.language, "boxKitLegend"));
   kit.id = "box-kit-controls";
   kit.dataset.boxKit = "true";
-  const legend = document.createElement("legend");
-  legend.textContent = t(options.language, "boxKitLegend");
-  kit.appendChild(legend);
+  const hint = makeHint(document, options.language, "boxHintKit");
+  kit.appendChild(hint);
   kit.appendChild(makeRangeControl(document, options, "boxBorderWidth", 0, 8, 1));
   kit.appendChild(makeRangeControl(document, options, "boxRadius", 0, 32, 1));
+  kit.appendChild(makeRangeControl(document, options, "boxPadding", 0, 24, 1));
   kit.appendChild(makeRadioGroup(document, options, "boxCorners", [["round", "boxCornersRound"], ["cut", "boxCornersCut"]]));
   kit.appendChild(makeToggle(document, options, "boxGlow"));
-  kit.appendChild(makeRangeControl(document, options, "boxPadding", 0, 24, 1));
-  kit.appendChild(makeToggle(document, options, "boxNamePlate"));
+  kit.appendChild(makeToggle(document, options, "boxNamePlate", "boxHintScopeMessage"));
   for (const input of kit.querySelectorAll<HTMLInputElement>("input")) input.dataset.boxKitControl = "true";
   return kit;
 }
@@ -345,14 +373,15 @@ function makeRangeControl<K extends "boxBorderWidth" | "boxRadius" | "boxPadding
   max: number,
   step: number,
 ): HTMLElement {
-  const row = document.createElement("div");
-  row.className = "box-kit-range";
-  row.dataset.themeField = fieldName;
+  const control = makeControl(document, fieldName);
+  const head = document.createElement("div");
+  head.className = "control-head";
   const label = document.createElement("label");
+  label.className = "control-label";
   label.htmlFor = `theme-${fieldName}`;
   label.textContent = t(options.language, fieldLabelKey(fieldName));
-  const output = document.createElement("output");
-  output.id = `theme-${fieldName}-readout`;
+  const line = document.createElement("div");
+  line.className = "range-line";
   const input = document.createElement("input");
   input.type = "range";
   input.id = `theme-${fieldName}`;
@@ -360,15 +389,21 @@ function makeRangeControl<K extends "boxBorderWidth" | "boxRadius" | "boxPadding
   input.max = String(max);
   input.step = String(step);
   input.setAttribute("aria-label", label.textContent);
+  const output = document.createElement("output");
+  output.id = `theme-${fieldName}-readout`;
+  output.htmlFor = input.id;
+  output.className = "value-readout";
+  output.setAttribute("aria-hidden", "true");
   input.addEventListener("input", () => {
     output.textContent = rangeValue(options.language, Number(input.value));
-    changeThemeField(options, row.closest(".box-settings") as HTMLElement, fieldName, Number(input.value));
+    changeThemeField(options, control.closest(".box-settings") as HTMLElement, fieldName, Number(input.value));
   });
-  row.appendChild(label);
-  row.appendChild(output);
-  row.appendChild(input);
-  input.dataset.boxKitControl = "true";
-  return row;
+  head.appendChild(label);
+  line.appendChild(input);
+  line.appendChild(output);
+  control.appendChild(head);
+  control.appendChild(line);
+  return control;
 }
 
 /** A plain button next to the radio cards: it applies the role-playing chat look instead of picking a style. */
